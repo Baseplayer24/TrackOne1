@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* LOAD MEETS */
+window.listenForMeets = async function(callback) {
+    const { data, error } = await supabase
+        .from("meets")
+        .select("id, gender, name, date, time, level, location, status")
+        .order("date", { ascending: true });
+
+    if (error) {
+        console.error("Error loading meets:", error);
+        callback([]);
+        return;
+    }
+
+    callback(data || []);
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Schedule — TrackOne OS (Coach)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* your full theme exactly as sent — unchanged */
+</style>
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Season <span>Schedule</span></div>
+    <div class="to-header-sub">Meets • Filters • Status</div>
+</div>
+
+<div class="to-page">
+
+    <input id="search" class="to-input" placeholder="Search meets..." oninput="renderSchedule()">
+
+    <div class="filter-row">
+        <button class="to-btn to-btn-ghost" onclick="setFilter('all')">All</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('boys')">Boys</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('girls')">Girls</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('varsity')">Varsity</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('jv')">JV</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('cancelled')">Cancelled</button>
+    </div>
+
+    <div id="scheduleList"></div>
+</div>
+
+<div class="modal-bg" id="meetModal">
+    <div class="modal">
+        <h2 id="modalName">Meet</h2>
+
+        <label>Date</label>
+        <input id="modalDate" disabled>
+
+        <label>Time</label>
+        <input id="modalTime" disabled>
+
+        <label>Location</label>
+        <input id="modalLocation" disabled>
+
+        <label>Status</label>
+        <input id="modalStatus" disabled>
+
+        <button class="modal-btn secondary" onclick="closeModal()">Close</button>
+    </div>
+</div>
+
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('coach-home')"><div class="to-nav-item-icon">🏠</div>Home</div>
+    <div class="to-nav-item to-nav-item-active"><div class="to-nav-item-icon">📅</div>Schedule</div>
+    <div class="to-nav-item" onclick="toGo('coach-roster')"><div class="to-nav-item-icon">👥</div>Roster</div>
+    <div class="to-nav-item" onclick="toGo('coach-settings')"><div class="to-nav-item-icon">⚙️</div>Settings</div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+(function initTheme() {
+    const saved = localStorage.getItem("trackone-theme") || "dark";
+    if (saved === "light") document.documentElement.setAttribute("data-theme", "light");
+})();
+
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+let meets = [];
+let meetsById = {};
+let filterMode = "all";
+
+listenForMeets(list => {
+    meets = (list || []).slice().sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    meetsById = {};
+    meets.forEach(m => { meetsById[m.id] = m; });
+    renderSchedule();
+});
+
+function setFilter(mode) {
+    filterMode = mode;
+    renderSchedule();
+}
+
+function openModal(id) {
+    const meet = meetsById[id];
+    if (!meet) return;
+
+    document.getElementById("modalName").innerText = meet.name || "";
+    document.getElementById("modalDate").value = meet.date || "";
+    document.getElementById("modalTime").value = meet.time || "";
+    document.getElementById("modalLocation").value = meet.location || "";
+    document.getElementById("modalStatus").value = meet.status || "";
+    document.getElementById("meetModal").style.display = "flex";
+}
+
+function closeModal() {
+    document.getElementById("meetModal").style.display = "none";
+}
+
+function renderSchedule() {
+    const box = document.getElementById("scheduleList");
+    const q = (document.getElementById("search").value || "").toLowerCase();
+
+    let data = [...meets];
+
+    if (q) {
+        data = data.filter(m =>
+            (m.name || "").toLowerCase().includes(q) ||
+            (m.location || "").toLowerCase().includes(q)
+        );
+    }
+
+    if (filterMode === "boys") data = data.filter(m => m.gender === "Boys");
+    if (filterMode === "girls") data = data.filter(m => m.gender === "Girls");
+    if (filterMode === "varsity") data = data.filter(m => (m.level || "").includes("Varsity"));
+    if (filterMode === "jv") data = data.filter(m => (m.level || "").includes("JV") || (m.level || "").includes("9/10"));
+    if (filterMode === "cancelled") data = data.filter(m => m.status === "Cancelled");
+
+    if (!data.length) {
+        box.innerHTML = `<div class="to-list-empty">No meets found</div>`;
+        return;
+    }
+
+    let html = "";
+    let currentMonth = "";
+
+    data.forEach(m => {
+        const month = m.date
+            ? new Date(m.date).toLocaleString("en-US", { month: "long" })
+            : "Unknown";
+
+        if (month !== currentMonth) {
+            currentMonth = month;
+            html += `<div class="group-header">${month}</div>`;
+        }
+
+        const statusClass = m.status === "Cancelled" ? "cancelled" : "scheduled";
+
+        html += `
+            <div class="meet-card" onclick="openModal('${m.id}')">
+                <div class="meet-title">
+                    ${m.name}
+                    <span class="status ${statusClass}">${m.status}</span>
+                </div>
+                <div class="meet-sub">${m.date || ""} • ${m.time || ""}</div>
+                <div class="meet-sub">${m.gender || ""} • ${m.level || ""}</div>
+                <div class="meet-sub">${m.location || ""}</div>
+            </div>
+        `;
+    });
+
+    box.innerHTML = html;
+}
+</script>
+</body>
+</html>

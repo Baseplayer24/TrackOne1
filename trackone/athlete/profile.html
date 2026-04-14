@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Athlete Profile — TrackOne</title>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+/* ——— Your exact CSS preserved ——— */
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Inter',sans-serif; }
+
+body { background:#000; color:#fff; padding-bottom:80px; }
+
+.header { text-align:center; padding:24px 0 10px; }
+.header h1 { font-size:28px; font-weight:700; }
+.header span { color:#ff1a1a; }
+.sub { font-size:13px; color:#888; margin-top:4px; }
+
+.section-title { font-size:18px; margin:20px; font-weight:600; }
+
+.card {
+    background:#111;
+    padding:18px;
+    border-radius:14px;
+    margin:0 20px 20px 20px;
+    border:1px solid #222;
+}
+
+.info-label { font-size:13px; color:#777; margin-bottom:4px; }
+.info-value { font-size:15px; font-weight:600; margin-bottom:12px; color:#ccc; }
+
+.info-editable {
+    border-radius:10px;
+    border:1px solid #333;
+    background:#050505;
+    color:#fff;
+    padding:8px 10px;
+    font-size:14px;
+    width:100%;
+    margin-bottom:10px;
+}
+
+.btn {
+    width:100%;
+    padding:12px;
+    border:none;
+    border-radius:10px;
+    margin-top:10px;
+    font-size:15px;
+    cursor:pointer;
+}
+
+.btn-logout { background:#333; color:white; }
+.btn-save { background:#ff1a1a; color:#fff; }
+
+.bottom-nav {
+    position:fixed; bottom:0; left:0; width:100%; height:70px;
+    background:#111; border-top:1px solid #222;
+    display:flex; justify-content:space-around; align-items:center;
+}
+
+.nav-item { text-align:center; flex:1; color:#777; font-size:12px; cursor:pointer; }
+.nav-item.active { color:#ff1a1a; }
+.nav-icon { font-size:22px; margin-bottom:4px; }
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <h1>My <span>Profile</span></h1>
+    <div class="sub">Your TrackOne identity</div>
+</div>
+
+<div class="section-title">Account Info</div>
+
+<div class="card">
+    <div class="info-label">Name</div>
+    <div class="info-value" id="name"></div>
+
+    <div class="info-label">Email</div>
+    <div class="info-value" id="email"></div>
+</div>
+
+<div class="section-title">Athlete Details</div>
+
+<div class="card">
+    <div class="info-label">Events</div>
+    <div class="info-value" id="events"></div>
+
+    <div class="info-label">Main Event</div>
+    <div class="info-value" id="mainEvent"></div>
+
+    <div class="info-label">Goals</div>
+    <textarea id="goalsInput" class="info-editable" rows="3" placeholder="Set your season goals..."></textarea>
+
+    <div class="info-label">Injuries</div>
+    <textarea id="injuriesInput" class="info-editable" rows="2" placeholder="List current or past injuries..."></textarea>
+
+    <button class="btn btn-save" onclick="saveProfile()">Save Updates</button>
+</div>
+
+<div class="section-title">Performance Snapshot</div>
+
+<div class="card">
+    <div class="info-label">PR Summary</div>
+    <div class="info-value" id="prSummary"></div>
+
+    <div class="info-label">Attendance Summary</div>
+    <div class="info-value" id="attendanceSummary"></div>
+</div>
+
+<div class="section-title">Account Controls</div>
+
+<div class="card">
+    <button class="btn btn-logout" onclick="logout()">Log Out</button>
+</div>
+
+<div class="bottom-nav">
+    <div class="nav-item" onclick="go('athlete-home')"><div class="nav-icon">🏠</div>Home</div>
+    <div class="nav-item" onclick="go('pr-tracker')"><div class="nav-icon">📊</div>PRs</div>
+    <div class="nav-item" onclick="go('results')"><div class="nav-icon">🏅</div>Results</div>
+    <div class="nav-item" onclick="go('schedule')"><div class="nav-icon">📅</div>Schedule</div>
+    <div class="nav-item active" onclick="go('profile')"><div class="nav-icon">👤</div>Profile</div>
+</div>
+
+<script type="module">
+const supabaseClient = window.supabase;
+
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "athlete") {
+    window.location.href = "../index.html";
+}
+
+function go(page) { window.location.href = page + ".html"; }
+
+/* LOAD PROFILE */
+async function initProfile() {
+    const email = localStorage.getItem("trackone-email");
+    if (!email) return window.location.href = "../index.html";
+
+    /* 1. Load user */
+    const { data: user } = await supabaseClient
+        .from("users")
+        .select("*")
+        .eq("email", email)
+        .single();
+
+    /* 2. Load roster row */
+    const { data: roster } = await supabaseClient
+        .from("roster")
+        .select("*")
+        .eq("user_id", user?.id)
+        .single();
+
+    /* 3. Load manual results */
+    const { data: results } = await supabaseClient
+        .from("manual_results")
+        .select("*")
+        .eq("athlete", user?.id);
+
+    /* 4. Load attendance */
+    const { data: attendance } = await supabaseClient
+        .from("Attendance")
+        .select("*")
+        .eq("user_id", user?.id);
+
+    /* Populate UI */
+    document.getElementById("name").textContent = user?.name || "Athlete";
+    document.getElementById("email").textContent = email;
+
+    document.getElementById("events").textContent =
+        roster?.events?.join(", ") || "—";
+
+    document.getElementById("mainEvent").textContent =
+        user?.mainEvent || "—";
+
+    document.getElementById("goalsInput").value = user?.goals || "";
+    document.getElementById("injuriesInput").value = user?.injuries || "";
+
+    /* PR Summary */
+    if (!results?.length) {
+        document.getElementById("prSummary").textContent = "No results yet.";
+    } else {
+        const grouped = {};
+        results.forEach(r => {
+            if (!grouped[r.event]) grouped[r.event] = [];
+            grouped[r.event].push(parseFloat(r.mark));
+        });
+
+        const summary = Object.keys(grouped)
+            .map(event => `${event}: ${Math.min(...grouped[event])}`)
+            .join(" • ");
+
+        document.getElementById("prSummary").textContent = summary;
+    }
+
+    /* Attendance Summary */
+    const total = attendance?.length || 0;
+    const present = attendance?.filter(a => a.status === "Present").length || 0;
+
+    document.getElementById("attendanceSummary").textContent =
+        total === 0 ? "No attendance records yet." : `${present}/${total} sessions present`;
+}
+
+/* SAVE PROFILE */
+async function saveProfile() {
+    const email = localStorage.getItem("trackone-email");
+
+    const goals = document.getElementById("goalsInput").value.trim();
+    const injuries = document.getElementById("injuriesInput").value.trim();
+
+    await supabaseClient
+        .from("users")
+        .update({ goals, injuries })
+        .eq("email", email);
+
+    alert("Profile updated.");
+}
+
+/* LOGOUT */
+function logout() {
+    localStorage.removeItem("trackone-role");
+    localStorage.removeItem("trackone-email");
+    window.location.href = "../index.html";
+}
+
+initProfile();
+</script>
+
+</body>
+</html>

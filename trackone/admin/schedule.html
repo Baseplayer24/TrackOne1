@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Schedule & Meets — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="assets/admin.css" />
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Track & Field <span>Meets</span></div>
+    <div class="to-header-sub">Varsity • JV • 9/10 • Coed</div>
+    <div class="to-theme-toggle" onclick="toggleTheme()"><span>🌓</span> Theme</div>
+</div>
+
+<div class="to-page">
+
+    <!-- Filters -->
+    <div class="to-tile">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Filters</div>
+                <div class="to-tile-sub">Search meets by level, gender, or date</div>
+            </div>
+            <div class="to-tile-icon">🎯</div>
+        </div>
+
+        <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:10px;">
+            <input id="search" class="to-input" placeholder="Search meets..." oninput="renderMeets()">
+
+            <select id="filter-level" class="to-select" onchange="renderMeets()">
+                <option value="all">All Levels</option>
+                <option value="varsity">Varsity</option>
+                <option value="jv">JV</option>
+                <option value="9/10">9/10</option>
+            </select>
+
+            <select id="filter-gender" class="to-select" onchange="renderMeets()">
+                <option value="all">All Genders</option>
+                <option value="boys">Boys</option>
+                <option value="girls">Girls</option>
+                <option value="coed">Coed</option>
+            </select>
+
+            <input id="filter-date" type="date" class="to-input" onchange="renderMeets()">
+        </div>
+    </div>
+
+    <h3 style="margin:18px 4px 8px; font-size:18px;">Upcoming Meets</h3>
+    <div id="meetList"></div>
+
+</div>
+
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')"><div class="to-nav-item-icon">🏠</div>Home</div>
+    <div class="to-nav-item" onclick="toGo('roster')"><div class="to-nav-item-icon">👥</div>Roster</div>
+    <div class="to-nav-item to-nav-item-active"><div class="to-nav-item-icon">📅</div>Schedule</div>
+    <div class="to-nav-item" onclick="toGo('settings')"><div class="to-nav-item-icon">⚙️</div>Settings</div>
+</div>
+
+<script src="assets/admin.js"></script>
+
+<script>
+/* ============================================================
+   ACCESS CONTROL
+   ============================================================ */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+/* ============================================================
+   GLOBALS
+   ============================================================ */
+const supabaseClient = window.supabase;
+let meets = [];
+
+/* ============================================================
+   LOAD MEETS FROM SUPABASE
+   ============================================================ */
+async function loadMeets() {
+    const { data, error } = await supabaseClient
+        .from("meets")
+        .select("*")
+        .order("date", { ascending: true });
+
+    meets = data || [];
+    renderMeets();
+}
+
+/* ============================================================
+   RENDER MEETS WITH FILTERS
+   ============================================================ */
+function renderMeets() {
+    const list = document.getElementById("meetList");
+
+    const q = document.getElementById("search").value.toLowerCase();
+    const level = document.getElementById("filter-level").value;
+    const gender = document.getElementById("filter-gender").value;
+    const date = document.getElementById("filter-date").value;
+
+    let filtered = meets;
+
+    if (q) {
+        filtered = filtered.filter(m =>
+            (m.name || "").toLowerCase().includes(q) ||
+            (m.location || "").toLowerCase().includes(q)
+        );
+    }
+
+    if (level !== "all") {
+        filtered = filtered.filter(m => (m.level || "").toLowerCase() === level);
+    }
+
+    if (gender !== "all") {
+        filtered = filtered.filter(m => (m.gender || "").toLowerCase() === gender);
+    }
+
+    if (date) {
+        filtered = filtered.filter(m => m.date === date);
+    }
+
+    if (!filtered.length) {
+        list.innerHTML = `<div class="to-list-empty">No meets match these filters.</div>`;
+        return;
+    }
+
+    filtered.sort((a, b) => a.date.localeCompare(b.date));
+
+    list.innerHTML = filtered.map(m => `
+        <div class="to-card">
+            <div class="to-tile-header">
+                <div>
+                    <div class="to-tile-title">${m.name}</div>
+                    <div class="to-tile-sub">${(m.level || "").toUpperCase()} • ${(m.gender || "").toUpperCase()}</div>
+                    <div class="to-tile-sub" style="margin-top:4px;">${m.date}</div>
+                    <div class="to-tile-sub">${m.location}</div>
+                </div>
+                <div class="to-tile-icon">🏃‍♂️</div>
+            </div>
+        </div>
+    `).join("");
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+loadMeets();
+</script>
+
+</body>
+</html>

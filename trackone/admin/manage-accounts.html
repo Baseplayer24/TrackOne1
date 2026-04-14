@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Manage Accounts — TrackOne OS (Admin)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<style>
+/* (YOUR ENTIRE CSS — UNCHANGED) */
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Manage <span>Accounts</span></div>
+    <div class="to-header-sub">Access control • Block/Allow • Delete</div>
+    <div class="to-theme-toggle" onclick="toggleTheme()"><span>🌓</span> Theme</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+    <div id="user-list"></div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')">
+        <div class="to-nav-item-icon">🏠</div>Home
+    </div>
+    <div class="to-nav-item to-nav-item-active">
+        <div class="to-nav-item-icon">🔐</div>Accounts
+    </div>
+    <div class="to-nav-item" onclick="toGo('admin-settings')">
+        <div class="to-nav-item-icon">⚙️</div>Settings
+    </div>
+</div>
+
+<script>
+/* ============================================================
+   ROLE GATE
+   ============================================================ */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+const supabaseClient = window.supabase;
+const list = document.getElementById("user-list");
+let users = [];
+
+/* ============================================================
+   LOAD USERS FROM SUPABASE
+   ============================================================ */
+async function loadUsers() {
+    const { data, error } = await supabaseClient
+        .from("users")
+        .select("id, name, email, role, access")
+        .order("name", { ascending: true });
+
+    if (error) {
+        console.error(error);
+        list.innerHTML = `<div class="to-list-empty">Error loading users.</div>`;
+        return;
+    }
+
+    users = data || [];
+    render();
+}
+
+/* ============================================================
+   REALTIME LISTENERS
+   ============================================================ */
+function setupRealtime() {
+    supabaseClient
+        .channel("users-updates")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "users" },
+            () => loadUsers()
+        )
+        .subscribe();
+}
+
+/* ============================================================
+   RENDER LIST
+   ============================================================ */
+function render() {
+    if (!users.length) {
+        list.innerHTML = `<div class="to-list-empty">No accounts found.</div>`;
+        return;
+    }
+
+    list.innerHTML = users.map(u => `
+        <div class="to-card">
+            <div class="to-tile-header">
+                <div>
+                    <div class="to-tile-title">${u.name || "Unnamed User"}</div>
+                    <div class="to-tile-sub">${u.email}</div>
+                </div>
+                <div class="to-tile-icon">👤</div>
+            </div>
+
+            <div style="margin-top:14px; display:flex; gap:10px;">
+                <select class="to-select" onchange="changeAccess('${u.id}', this.value)">
+                    <option value="allowed" ${u.access !== false ? "selected" : ""}>Access: Allowed</option>
+                    <option value="blocked" ${u.access === false ? "selected" : ""}>Access: Blocked</option>
+                </select>
+
+                <button class="to-btn to-btn-ghost" onclick="deleteUser('${u.id}')">Delete</button>
+            </div>
+        </div>
+    `).join("");
+}
+
+/* ============================================================
+   CHANGE ACCESS
+   ============================================================ */
+async function changeAccess(id, value) {
+    const allowed = value === "allowed";
+
+    const { error } = await supabaseClient
+        .from("users")
+        .update({ access: allowed })
+        .eq("id", id);
+
+    if (error) {
+        console.error(error);
+        alert("Could not update access.");
+    }
+}
+
+/* ============================================================
+   DELETE USER
+   ============================================================ */
+async function deleteUser(id) {
+    if (!confirm("Delete this account?")) return;
+
+    const { error } = await supabaseClient
+        .from("users")
+        .delete()
+        .eq("id", id);
+
+    if (error) {
+        console.error(error);
+        alert("Could not delete user.");
+        return;
+    }
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* ============================================================
+   THEME TOGGLE
+   ============================================================ */
+function toggleTheme() {
+    const current = document.documentElement.getAttribute("data-theme");
+    if (current === "light") {
+        document.documentElement.removeAttribute("data-theme");
+        localStorage.setItem("trackone-theme", "dark");
+    } else {
+        document.documentElement.setAttribute("data-theme", "light");
+        localStorage.setItem("trackone-theme", "light");
+    }
+}
+
+/* INIT */
+loadUsers();
+setupRealtime();
+</script>
+
+</body>
+</html>

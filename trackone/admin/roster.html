@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* LOAD ALL USERS */
+window.loadAllUsers = async function () {
+    const { data, error } = await supabase
+        .from("users")
+        .select("*");
+
+    return data || [];
+};
+
+/* REALTIME LISTENER */
+window.listenForUserChanges = function (callback) {
+    const channel = supabase
+        .channel("users-realtime")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "users" },
+            payload => callback(payload)
+        )
+        .subscribe();
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Admin Roster — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="assets/admin.css">
+
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Admin <span>Roster</span></div>
+    <div class="to-header-sub">Athletes • Coaches • Accounts</div>
+    <div class="to-theme-toggle" onclick="toggleTheme()"><span>🌓</span> Theme</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+
+    <!-- SEARCH + FILTERS -->
+    <div class="to-tile">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Search & Filters</div>
+                <div class="to-tile-sub">Find users by name, email, role, or grade</div>
+            </div>
+            <div class="to-tile-icon">🔎</div>
+        </div>
+
+        <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:8px;">
+            <input id="search" class="to-input" placeholder="Search..." oninput="renderRoster()">
+
+            <select id="filter-role" class="to-select" onchange="renderRoster()">
+                <option value="all">All Roles</option>
+                <option value="athlete">Athletes</option>
+                <option value="coach">Coaches</option>
+                <option value="admin">Admins</option>
+            </select>
+
+            <select id="filter-grade" class="to-select" onchange="renderRoster()">
+                <option value="all">All Grades</option>
+                <option value="9">9th</option>
+                <option value="10">10th</option>
+                <option value="11">11th</option>
+                <option value="12">12th</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- ROSTER LIST -->
+    <div id="roster-list"></div>
+
+</div>
+
+<!-- NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')"><div>🏠</div>Home</div>
+    <div class="to-nav-item to-nav-item-active"><div>👥</div>Roster</div>
+    <div class="to-nav-item" onclick="toGo('schedule')"><div>📅</div>Schedule</div>
+    <div class="to-nav-item" onclick="toGo('settings')"><div>⚙️</div>Settings</div>
+</div>
+
+<script src="assets/admin.js"></script>
+
+<script>
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+/* THEME */
+(function initTheme() {
+    const saved = localStorage.getItem("trackone-theme") || "dark";
+    if (saved === "light") document.documentElement.setAttribute("data-theme", "light");
+})();
+
+/* NAV */
+function toGo(page) { window.location.href = page + ".html"; }
+
+/* GLOBAL */
+let fullRoster = [];
+
+/* INITIAL LOAD */
+async function loadRoster() {
+    fullRoster = await loadAllUsers();
+    fullRoster.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    renderRoster();
+}
+
+/* REALTIME UPDATES */
+listenForUserChanges(async () => {
+    await loadRoster();
+});
+
+/* RENDER */
+function renderRoster() {
+    const list = document.getElementById("roster-list");
+    const q = document.getElementById("search").value.toLowerCase();
+    const role = document.getElementById("filter-role").value;
+    const grade = document.getElementById("filter-grade").value;
+
+    let data = [...fullRoster];
+
+    if (role !== "all") data = data.filter(u => u.role === role);
+    if (grade !== "all") data = data.filter(u => (u.grade || "").toString() === grade);
+
+    if (q) {
+        data = data.filter(u =>
+            (u.name || "").toLowerCase().includes(q) ||
+            (u.email || "").toLowerCase().includes(q) ||
+            (u.mainEvent || "").toLowerCase().includes(q)
+        );
+    }
+
+    if (!data.length) {
+        list.innerHTML = `<div class="to-list-empty">No matching users.</div>`;
+        return;
+    }
+
+    list.innerHTML = data.map(u => `
+        <div class="to-card" onclick="editUser('${u.email}')">
+            <div class="to-tile-header">
+                <div>
+                    <div class="to-tile-title">${u.name || "Unnamed"}</div>
+                    <div class="to-tile-sub">
+                        ${u.email} • ${u.role} ${u.grade ? "• Grade " + u.grade : ""}
+                    </div>
+                </div>
+                <div class="to-tile-icon">👤</div>
+            </div>
+            <div style="margin-top:8px; font-size:13px; color:var(--text-subtle);">
+                Main Event: ${u.mainEvent || "Not set"}
+            </div>
+        </div>
+    `).join("");
+}
+
+/* EDIT USER */
+function editUser(email) {
+    localStorage.setItem("edit-email", email);
+    window.location.href = "admin-edit-user.html";
+}
+
+/* START */
+loadRoster();
+</script>
+
+</body>
+</html>

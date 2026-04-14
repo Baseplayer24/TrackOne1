@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Athlete Profile — TrackOne</title>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+body { background:#000; color:#fff; font-family:'Inter',sans-serif; margin:0; padding-bottom:90px; }
+.header { text-align:center; padding:30px 0 10px; }
+.header h1 { font-size:26px; font-weight:700; }
+.header span { color:#ff1a1a; }
+
+.card {
+    background:#0a0a0a;
+    border:1.5px solid #ff1a1a55;
+    margin:20px;
+    padding:20px;
+    border-radius:16px;
+}
+.title { font-size:18px; font-weight:600; margin-bottom:10px; }
+.item { margin:6px 0; color:#ccc; }
+
+.bottom-nav {
+    position:fixed; bottom:0; left:0; width:100%; height:75px;
+    background:#0a0a0a; border-top:1px solid #222;
+    display:flex; justify-content:space-around; align-items:center;
+}
+.nav-item { text-align:center; flex:1; color:#777; font-size:12px; }
+.nav-item.active { color:#ff1a1a; text-shadow:0 0 8px #ff1a1a; }
+.nav-icon { font-size:22px; margin-bottom:4px; }
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <h1>Athlete <span>Profile</span></h1>
+</div>
+
+<div id="profile"></div>
+
+<div class="bottom-nav">
+    <div class="nav-item" onclick="go('parent-home')">
+        <div class="nav-icon">🏠</div> Home
+    </div>
+    <div class="nav-item" onclick="go('parent-results')">
+        <div class="nav-icon">🏅</div> Results
+    </div>
+    <div class="nav-item" onclick="go('parent-schedule')">
+        <div class="nav-icon">📅</div> Schedule
+    </div>
+    <div class="nav-item active">
+        <div class="nav-icon">👤</div> Profile
+    </div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "parent") {
+    window.location.href = "../index.html";
+}
+
+function go(page) {
+    window.location.href = page + ".html";
+}
+
+let parentUser = null;
+let athleteUser = null;
+
+async function loadParentAndAthlete() {
+    const email = localStorage.getItem("trackone-email");
+
+    const { data: parent } = await supabase
+        .from("users")
+        .select("*")
+        .eq("email", email)
+        .single();
+
+    parentUser = parent;
+
+    if (!parentUser || !parentUser.child_email) {
+        document.getElementById("profile").innerHTML =
+            `<div class="card"><div class="title">No linked athlete found.</div></div>`;
+        return;
+    }
+
+    const { data: athlete } = await supabase
+        .from("users")
+        .select("*")
+        .eq("email", parentUser.child_email)
+        .single();
+
+    athleteUser = athlete;
+
+    if (!athleteUser) {
+        document.getElementById("profile").innerHTML =
+            `<div class="card"><div class="title">Athlete not found.</div></div>`;
+        return;
+    }
+
+    renderProfile();
+}
+
+function renderProfile() {
+    const a = athleteUser;
+
+    document.getElementById("profile").innerHTML = `
+        <div class="card">
+            <div class="title">${a.name}</div>
+
+            <div class="item"><b>Email:</b> ${a.email || "—"}</div>
+            <div class="item"><b>Events:</b> ${a.events || "—"}</div>
+            <div class="item"><b>Main Event:</b> ${a.mainEvent || "—"}</div>
+
+            <div class="item"><b>PRs:</b><br>${formatPrs(a.prs)}</div>
+
+            <div class="item"><b>Goals:</b> ${a.goals || "—"}</div>
+            <div class="item"><b>Injuries:</b> ${a.injuries || "—"}</div>
+            <div class="item"><b>Notes:</b> ${a.extra || "—"}</div>
+        </div>
+    `;
+}
+
+function formatPrs(prs) {
+    if (!prs) return "—";
+    if (typeof prs === "string") return prs;
+
+    const list = Object.values(prs);
+    if (!list.length) return "—";
+
+    return list.map(p => `${p.event}: ${p.mark}`).join("<br>");
+}
+
+loadParentAndAthlete();
+</script>
+
+</body>
+</html>

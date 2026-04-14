@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Attendance — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Manage <span>Attendance</span></div>
+    <div class="to-header-sub">Live check‑ins • Logs • Calendar</div>
+    <div class="to-theme-toggle" onclick="toggleTheme()">
+        <span>🌓</span> Theme
+    </div>
+</div>
+
+<div class="to-page">
+
+    <!-- TODAY'S SESSION -->
+    <div class="to-tile">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Today’s Session</div>
+                <div class="to-tile-sub">Mark athletes here or not here</div>
+            </div>
+            <div class="to-tile-icon">📝</div>
+        </div>
+    </div>
+
+    <div id="user-list"></div>
+
+    <!-- FILTERS + CALENDAR -->
+    <div class="to-tile" style="margin-top:20px;">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Attendance Logs</div>
+                <div class="to-tile-sub">Filter by status or date</div>
+            </div>
+            <div class="to-tile-icon">📜</div>
+        </div>
+
+        <select id="filter-select" class="to-select" style="margin-top:10px;" onchange="renderLogs()">
+            <option value="All">All</option>
+            <option value="Present">Present</option>
+            <option value="Absent">Absent</option>
+            <option value="Sick">Sick</option>
+            <option value="Injury">Injury</option>
+            <option value="Excused">Excused</option>
+            <option value="Late">Late</option>
+        </select>
+
+        <input type="date" id="calendar-select" class="to-select" style="margin-top:10px;" onchange="loadLogsForDate()">
+
+        <div id="attendance-logs" style="margin-top:10px;"></div>
+    </div>
+</div>
+
+<!-- NAVIGATION -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')">
+        <div class="to-nav-item-icon">🏠</div> Home
+    </div>
+    <div class="to-nav-item to-nav-item-active">
+        <div class="to-nav-item-icon">📝</div> Attendance
+    </div>
+    <div class="to-nav-item" onclick="toGo('schedule')">
+        <div class="to-nav-item-icon">📅</div> Schedule
+    </div>
+    <div class="to-nav-item" onclick="toGo('settings')">
+        <div class="to-nav-item-icon">⚙️</div> Settings
+    </div>
+</div>
+
+<script src="assets/admin.js"></script>
+
+<script>
+/* ============================================================
+   ACCESS CONTROL
+   ============================================================ */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+/* ============================================================
+   GLOBALS
+   ============================================================ */
+const supabaseClient = window.supabase;
+
+let roster = [];
+let todayAttendance = [];
+let logsForSelectedDate = [];
+
+const rosterList = document.getElementById("user-list");
+const logList = document.getElementById("attendance-logs");
+
+const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+
+/* ============================================================
+   LOAD USERS (ROSTER)
+   ============================================================ */
+async function loadRoster() {
+    const { data, error } = await supabaseClient
+        .from("users")
+        .select("id, name, email, role")
+        .neq("role", "admin")
+        .order("name", { ascending: true });
+
+    roster = data || [];
+    renderRoster();
+}
+
+/* ============================================================
+   LOAD TODAY'S ATTENDANCE
+   ============================================================ */
+async function loadTodayAttendance() {
+    const { data, error } = await supabaseClient
+        .from("Attendance")
+        .select("*")
+        .eq("date", today);
+
+    todayAttendance = data || [];
+    renderRoster();
+}
+
+/* ============================================================
+   RENDER ROSTER (TODAY'S SESSION)
+   ============================================================ */
+function renderRoster() {
+    if (!roster.length) {
+        rosterList.innerHTML = `<div class="to-list-empty">No athletes found.</div>`;
+        return;
+    }
+
+    rosterList.innerHTML = roster.map(u => {
+        const marked = todayAttendance.find(a => a.user_id === u.id);
+        const status = marked ? marked.status : null;
+
+        return `
+        <div class="to-card">
+            <div class="to-tile-header">
+                <div>
+                    <div class="to-tile-title">${u.name}</div>
+                    <div class="to-tile-sub">${u.email}</div>
+                </div>
+                <div class="to-tile-icon">🏃‍♂️</div>
+            </div>
+
+            <div style="margin-top:10px; display:flex; flex-wrap:wrap; gap:10px;">
+                ${renderButtons(u, status)}
+            </div>
+        </div>
+        `;
+    }).join("");
+}
+
+function renderButtons(u, status) {
+    const statuses = ["Present", "Absent", "Sick", "Injury", "Excused", "Late"];
+
+    return statuses.map(s => `
+        <button 
+            class="to-btn ${s === status ? "to-btn-primary" : "to-btn-ghost"}"
+            onclick="mark('${u.id}', '${u.name}', '${u.email}', '${s}')"
+        >
+            ${s}
+        </button>
+    `).join("");
+}
+
+/* ============================================================
+   MARK ATTENDANCE (OVERWRITE MODE)
+   ============================================================ */
+async function mark(userId, name, email, status) {
+    const now = new Date();
+    const timestamp = now.toLocaleString();
+
+    const entry = {
+        user_id: userId,
+        name,
+        email,
+        date: today,
+        status,
+        timestamp,
+        type: "Practice",
+        note: ""
+    };
+
+    // Delete old entry for this user/date
+    await supabaseClient
+        .from("Attendance")
+        .delete()
+        .eq("user_id", userId)
+        .eq("date", today);
+
+    // Insert new entry
+    await supabaseClient
+        .from("Attendance")
+        .insert(entry);
+
+    loadTodayAttendance();
+}
+
+/* ============================================================
+   LOGS — LOAD BY DATE
+   ============================================================ */
+async function loadLogsForDate() {
+    const date = document.getElementById("calendar-select").value;
+    if (!date) {
+        logList.innerHTML = `<div class="to-list-empty">Select a date.</div>`;
+        return;
+    }
+
+    const { data, error } = await supabaseClient
+        .from("Attendance")
+        .select("*")
+        .eq("date", date);
+
+    logsForSelectedDate = data || [];
+    renderLogs();
+}
+
+/* ============================================================
+   RENDER LOGS WITH FILTERS
+   ============================================================ */
+function renderLogs() {
+    const filter = document.getElementById("filter-select").value;
+
+    let filtered = logsForSelectedDate;
+
+    if (filter !== "All") {
+        filtered = filtered.filter(l => l.status === filter);
+    }
+
+    if (!filtered.length) {
+        logList.innerHTML = `<div class="to-list-empty">No logs found.</div>`;
+        return;
+    }
+
+    logList.innerHTML = filtered.map(l => `
+        <div class="to-card" style="margin-bottom:8px;">
+            <div class="to-tile-title" style="font-size:15px;">${l.name} — ${l.status}</div>
+            <div class="to-tile-sub" style="margin-top:4px;">${l.timestamp}</div>
+        </div>
+    `).join("");
+}
+
+/* ============================================================
+   REALTIME UPDATES
+   ============================================================ */
+function setupRealtime() {
+    supabaseClient
+        .channel("attendance-changes")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "Attendance" },
+            () => {
+                loadTodayAttendance();
+            }
+        )
+        .subscribe();
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+(async function init() {
+    await loadRoster();
+    await loadTodayAttendance();
+    setupRealtime();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>TrackOne — Athlete Chat Hub</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="../admin/assets/admin.css">
+
+<style>
+.chat-list {
+    height: calc(100vh - 210px);
+    overflow-y: auto;
+    padding: 10px 10px 90px;
+}
+
+.chat-row {
+    display: flex;
+    align-items: center;
+    padding: 12px;
+    margin: 6px 0;
+    border-radius: 14px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    transition: 0.18s;
+}
+
+.chat-row:hover {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-soft);
+    transform: translateY(-1px);
+}
+
+.avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: #111;
+    border: 2px solid var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-right: 12px;
+}
+
+.chat-main { flex: 1; min-width: 0; }
+
+.chat-name {
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat-preview {
+    font-size: 13px;
+    color: var(--text-subtle);
+    margin-top: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.unread-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-left: 6px;
+}
+
+.fab {
+    position: fixed;
+    bottom: 90px;
+    right: 18px;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    box-shadow: 0 0 20px var(--accent-strong);
+    cursor: pointer;
+    transition: 0.2s;
+    z-index: 20;
+}
+
+.fab:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 26px var(--accent-strong);
+}
+
+.modal-bg {
+    position: fixed;
+    inset: 0;
+    background: #000000aa;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 30;
+}
+
+.modal {
+    width: 90%;
+    max-width: 420px;
+    background: var(--bg-elevated);
+    border-radius: 16px;
+    border: 1px solid var(--border-strong);
+    padding: 20px;
+    box-shadow: var(--shadow-strong);
+}
+
+.modal h2 { font-size: 18px; margin-bottom: 10px; }
+
+.modal label {
+    font-size: 13px;
+    color: var(--text-subtle);
+    margin-top: 10px;
+    display: block;
+}
+
+.modal input {
+    width: 100%;
+    padding: 10px;
+    margin-top: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated-soft);
+    color: var(--text-main);
+    font-size: 14px;
+}
+
+.search-results {
+    max-height: 180px;
+    overflow-y: auto;
+    margin-top: 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-elevated-soft);
+}
+
+.search-item {
+    padding: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    cursor: pointer;
+}
+
+.search-item:hover { background: var(--accent-soft); }
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.chip {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.chip-remove {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: bold;
+}
+
+.modal-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    margin-top: 14px;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.modal-btn.primary { background: var(--accent); color: #fff; }
+.modal-btn.secondary {
+    background: var(--bg-elevated-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+}
+</style>
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Track<span>One</span> Chat</div>
+    <div class="to-header-sub">Pinned team channel • Groups • DMs</div>
+</div>
+
+<div class="to-page" style="padding-top:10px;">
+    <input class="to-input" id="searchInput" placeholder="Search chats..." oninput="renderChats()">
+
+    <div style="display:flex; gap:8px; margin-top:10px;">
+        <button class="to-btn to-btn-ghost" id="tab-all" onclick="setFilter('all')">All</button>
+        <button class="to-btn to-btn-ghost" id="tab-groups" onclick="setFilter('groups')">Groups</button>
+        <button class="to-btn to-btn-ghost" id="tab-dms" onclick="setFilter('dms')">DMs</button>
+        <button class="to-btn to-btn-ghost" id="tab-pinned" onclick="setFilter('pinned')">Pinned</button>
+    </div>
+
+    <div class="chat-list" id="chat-list"></div>
+</div>
+
+<div class="fab" onclick="openNewChatModal()">+</div>
+
+<div class="modal-bg" id="new-chat-modal">
+    <div class="modal">
+        <h2>New Chat</h2>
+
+        <label>Chat Name (optional)</label>
+        <input id="chat-name" placeholder="Sprint Group, Distance Squad, etc.">
+
+        <label>Add Members</label>
+        <input id="member-search" placeholder="Type a name..." oninput="searchMembers()">
+
+        <div class="search-results" id="search-results"></div>
+
+        <div class="chips" id="selected-chips"></div>
+
+        <button class="modal-btn primary" onclick="createChat()">Create Chat</button>
+        <button class="modal-btn secondary" onclick="closeNewChatModal()">Cancel</button>
+    </div>
+</div>
+
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('athlete-home')"><div class="to-nav-item-icon">🏠</div>Home</div>
+    <div class="to-nav-item" onclick="toGo('pr-tracker')"><div class="to-nav-item-icon">📊</div>PRs</div>
+    <div class="to-nav-item" onclick="toGo('results')"><div class="to-nav-item-icon">🏅</div>Results</div>
+    <div class="to-nav-item to-nav-item-active" onclick="toGo('athlete-announcements')"><div class="to-nav-item-icon">💬</div>Chat</div>
+    <div class="to-nav-item" onclick="toGo('profile')"><div class="to-nav-item-icon">👤</div>Profile</div>
+</div>
+
+<script>
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const supabaseClient = window.supabase;
+const email = localStorage.getItem("trackone-email");
+
+let roster = [];          // joined roster + users
+let allChats = [];        // chats with members + last message
+let currentFilter = "all";
+let selectedMembers = [];
+
+/* ============================================================
+   LOAD ROSTER (roster + users)
+   ============================================================ */
+/*
+   roster table: id, user_id, grade, gender, events
+   users table:  id, name, email, role
+*/
+async function loadRoster() {
+    const { data, error } = await supabaseClient
+        .from("roster")
+        .select(`
+            id,
+            grade,
+            gender,
+            events,
+            users:user_id (
+                id,
+                name,
+                email,
+                role
+            )
+        `);
+
+    if (error) {
+        console.error("Roster load error", error);
+        roster = [];
+        return;
+    }
+
+    roster = (data || [])
+        .map(r => ({
+            id: r.id,
+            grade: r.grade,
+            gender: r.gender,
+            events: r.events,
+            name: r.users?.name || "",
+            email: r.users?.email || "",
+            role: r.users?.role || ""
+        }))
+        .filter(r => r.email); // only those with linked user
+}
+
+/* ============================================================
+   ENSURE PINNED TEAM ANNOUNCEMENTS CHAT
+   ============================================================ */
+async function ensurePinnedChat() {
+    // 1) Get or create chat
+    const { data: existing, error: chatErr } = await supabaseClient
+        .from("chats")
+        .select("*")
+        .eq("id", "team-announcements")
+        .maybeSingle();
+
+    if (chatErr) {
+        console.error("Chat fetch error", chatErr);
+        return;
+    }
+
+    if (!existing) {
+        const { error: insertErr } = await supabaseClient
+            .from("chats")
+            .insert({
+                id: "team-announcements",
+                name: "Team Announcements",
+                pinned: true,
+                creator: "SYSTEM"
+            });
+
+        if (insertErr) {
+            console.error("Create pinned chat error", insertErr);
+            return;
+        }
+    }
+
+    // 2) Ensure members: all athletes, coaches, admins
+    const { data: usersData, error: usersErr } = await supabaseClient
+        .from("users")
+        .select("id, email, role")
+        .in("role", ["athlete", "coach", "admin"]);
+
+    if (usersErr) {
+        console.error("Users fetch error", usersErr);
+        return;
+    }
+
+    const memberEmails = (usersData || [])
+        .map(u => u.email)
+        .filter(Boolean);
+
+    // Load existing members
+    const { data: existingMembers, error: memErr } = await supabaseClient
+        .from("chat_members")
+        .select("id, chat_id, email")
+        .eq("chat_id", "team-announcements");
+
+    if (memErr) {
+        console.error("Members fetch error", memErr);
+        return;
+    }
+
+    const existingSet = new Set((existingMembers || []).map(m => m.email));
+    const toInsert = memberEmails
+        .filter(e => !existingSet.has(e))
+        .map(e => ({ chat_id: "team-announcements", email: e }));
+
+    if (toInsert.length) {
+        const { error: insertMembersErr } = await supabaseClient
+            .from("chat_members")
+            .insert(toInsert);
+
+        if (insertMembersErr) {
+            console.error("Insert members error", insertMembersErr);
+        }
+    }
+}
+
+/* ============================================================
+   LOAD CHATS FOR CURRENT USER
+   ============================================================ */
+async function loadChats() {
+    // 1) Get all chats where current user is a member OR pinned team-announcements
+    const { data: memberRows, error: memberErr } = await supabaseClient
+        .from("chat_members")
+        .select("chat_id, email")
+        .eq("email", email);
+
+    if (memberErr) {
+        console.error("chat_members error", memberErr);
+        return;
+    }
+
+    const myChatIds = new Set((memberRows || []).map(m => m.chat_id));
+    myChatIds.add("team-announcements");
+
+    if (!myChatIds.size) {
+        allChats = [];
+        renderChats();
+        return;
+    }
+
+    const { data: chatsData, error: chatsErr } = await supabaseClient
+        .from("chats")
+        .select("*")
+        .in("id", Array.from(myChatIds));
+
+    if (chatsErr) {
+        console.error("chats error", chatsErr);
+        return;
+    }
+
+    const chatIds = chatsData.map(c => c.id);
+
+    // 2) Load members for these chats
+    const { data: membersData, error: memErr2 } = await supabaseClient
+        .from("chat_members")
+        .select("chat_id, email")
+        .in("chat_id", chatIds);
+
+    if (memErr2) {
+        console.error("chat_members (all) error", memErr2);
+        return;
+    }
+
+    // 3) Load last message per chat
+    const { data: messagesData, error: msgErr } = await supabaseClient
+        .from("chat_messages")
+        .select("id, chat_id, email, text, created_at")
+        .in("chat_id", chatIds)
+        .order("created_at", { ascending: true });
+
+    if (msgErr) {
+        console.error("chat_messages error", msgErr);
+        return;
+    }
+
+    const lastByChat = {};
+    (messagesData || []).forEach(m => {
+        lastByChat[m.chat_id] = m;
+    });
+
+    allChats = chatsData.map(c => {
+        const members = (membersData || [])
+            .filter(m => m.chat_id === c.id)
+            .map(m => m.email);
+
+        return {
+            ...c,
+            members,
+            lastMessage: lastByChat[c.id] || null
+        };
+    });
+
+    renderChats();
+}
+
+/* ============================================================
+   REALTIME SUBSCRIPTIONS
+   ============================================================ */
+function setupRealtime() {
+    // chats
+    supabaseClient
+        .channel("chats-athlete")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "chats" },
+            () => loadChats()
+        )
+        .subscribe();
+
+    // chat_members
+    supabaseClient
+        .channel("chat-members-athlete")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "chat_members" },
+            () => loadChats()
+        )
+        .subscribe();
+
+    // chat_messages
+    supabaseClient
+        .channel("chat-messages-athlete")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "chat_messages" },
+            () => loadChats()
+        )
+        .subscribe();
+}
+
+/* ============================================================
+   FILTER BUTTONS
+   ============================================================ */
+function setFilter(f) {
+    currentFilter = f;
+    ["all","groups","dms","pinned"].forEach(id => {
+        const btn = document.getElementById("tab-" + id);
+        if (!btn) return;
+        if (id === f) {
+            btn.classList.add("to-btn-primary");
+            btn.classList.remove("to-btn-ghost");
+        } else {
+            btn.classList.remove("to-btn-primary");
+            btn.classList.add("to-btn-ghost");
+        }
+    });
+    renderChats();
+}
+
+/* ============================================================
+   RENDER CHAT LIST
+   ============================================================ */
+function renderChats() {
+    const list = document.getElementById("chat-list");
+    const search = (document.getElementById("searchInput").value || "").toLowerCase();
+
+    let chats = allChats.slice();
+
+    // membership filter: always show team-announcements, plus chats where I'm a member
+    chats = chats.filter(c => {
+        if (c.id === "team-announcements") return true;
+        return c.members && c.members.includes(email);
+    });
+
+    if (currentFilter === "groups") chats = chats.filter(c => (c.members || []).length > 2);
+    if (currentFilter === "dms")    chats = chats.filter(c => (c.members || []).length === 2);
+    if (currentFilter === "pinned") chats = chats.filter(c => c.pinned);
+
+    if (search) {
+        chats = chats.filter(c => (c.name || "").toLowerCase().includes(search));
+    }
+
+    if (!chats.length) {
+        list.innerHTML = `<div class="to-list-empty">No chats yet. Create one with the + button.</div>`;
+        return;
+    }
+
+    list.innerHTML = chats.map(chat => {
+        const last = chat.lastMessage;
+        const preview = last ? last.text : "No messages yet";
+        const initial = (chat.name || "C")[0].toUpperCase();
+
+        return `
+            <div class="chat-row" onclick="openChat('${chat.id}')">
+                <div class="avatar">${initial}</div>
+                <div class="chat-main">
+                    <div class="chat-name">${chat.name}</div>
+                    <div class="chat-preview">${preview}</div>
+                </div>
+                ${chat.pinned ? `<div class="unread-dot"></div>` : ""}
+            </div>
+        `;
+    }).join("");
+}
+
+function openChat(id) {
+    localStorage.setItem("trackone-current-chat-id", id);
+    window.location.href = "chat.html";
+}
+
+/* ============================================================
+   NEW CHAT MODAL
+   ============================================================ */
+function openNewChatModal() {
+    selectedMembers = [];
+    document.getElementById("chat-name").value = "";
+    document.getElementById("member-search").value = "";
+    document.getElementById("search-results").innerHTML = "";
+    document.getElementById("new-chat-modal").style.display = "flex";
+    renderChips();
+}
+
+function closeNewChatModal() {
+    document.getElementById("new-chat-modal").style.display = "none";
+}
+
+/* ============================================================
+   MEMBER SEARCH (from roster+users)
+   ============================================================ */
+function searchMembers() {
+    const q = (document.getElementById("member-search").value || "").toLowerCase();
+    const results = document.getElementById("search-results");
+
+    if (!q) {
+        results.innerHTML = "";
+        return;
+    }
+
+    const matches = roster.filter(u =>
+        (u.name || "").toLowerCase().includes(q)
+    );
+
+    results.innerHTML = matches.map(u => `
+        <div class="search-item" onclick="addMember('${u.name}', '${u.email || ""}')">
+            ${u.name}
+        </div>
+    `).join("");
+}
+
+function addMember(memberName, memberEmail) {
+    if (!memberEmail) return;
+    if (!selectedMembers.some(m => m.email === memberEmail)) {
+        selectedMembers.push({ name: memberName, email: memberEmail });
+        renderChips();
+    }
+}
+
+function renderChips() {
+    const box = document.getElementById("selected-chips");
+    box.innerHTML = selectedMembers.map(m => `
+        <div class="chip">
+            ${m.name}
+            <span class="chip-remove" onclick="removeMember('${m.email}')">×</span>
+        </div>
+    `).join("");
+}
+
+function removeMember(memberEmail) {
+    selectedMembers = selectedMembers.filter(x => x.email !== memberEmail);
+    renderChips();
+}
+
+/* ============================================================
+   CREATE CHAT (Supabase)
+   ============================================================ */
+async function createChat() {
+    const chatName = document.getElementById("chat-name").value.trim();
+    const members = selectedMembers.map(m => m.email);
+
+    if (!members.includes(email)) members.push(email);
+
+    if (!members.length) {
+        alert("Add at least one member.");
+        return;
+    }
+
+    // 1) Create chat
+    const { data: chatData, error: chatErr } = await supabaseClient
+        .from("chats")
+        .insert({
+            name: chatName || "New Chat",
+            pinned: false,
+            creator: email
+        })
+        .select("id")
+        .single();
+
+    if (chatErr) {
+        console.error("Create chat error", chatErr);
+        alert("Could not create chat.");
+        return;
+    }
+
+    const chatId = chatData.id;
+
+    // 2) Insert members
+    const memberRows = members.map(e => ({ chat_id: chatId, email: e }));
+    const { error: memErr } = await supabaseClient
+        .from("chat_members")
+        .insert(memberRows);
+
+    if (memErr) {
+        console.error("Insert members error", memErr);
+        alert("Chat created, but members could not be added.");
+    }
+
+    closeNewChatModal();
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+(async function init() {
+    if (!email) {
+        window.location.href = "../index.html";
+        return;
+    }
+
+    await loadRoster();
+    await ensurePinnedChat();
+    await loadChats();
+    setupRealtime();
+    setFilter("all");
+})();
+</script>
+
+</body>
+</html>

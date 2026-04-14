@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Parent Dashboard — TrackOne</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+body {
+    margin: 0;
+    padding: 0;
+    background: #000;
+    color: #fff;
+    font-family: 'Inter', sans-serif;
+    padding-bottom: 90px;
+}
+
+.header {
+    text-align: center;
+    padding: 32px 0 10px;
+}
+
+.header h1 {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
+
+.header span {
+    color: #ff1a1a;
+}
+
+.sub {
+    font-size: 14px;
+    color: #888;
+    margin-top: 6px;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 22px;
+    padding: 30px 20px;
+}
+
+.tile {
+    background: #0a0a0a;
+    border: 1.5px solid #1a1a1a;
+    border-radius: 20px;
+    padding: 28px 0;
+    text-align: center;
+    transition: 0.25s;
+}
+
+.tile:hover {
+    border-color: #ff1a1a;
+    box-shadow: 0 0 18px rgba(255, 26, 26, 0.35);
+    transform: translateY(-4px);
+    cursor: pointer;
+}
+
+.icon {
+    font-size: 42px;
+    color: #ff1a1a;
+    margin-bottom: 12px;
+}
+
+.label {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 75px;
+    background: #0a0a0a;
+    border-top: 1px solid #222;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    backdrop-filter: blur(6px);
+}
+
+.nav-item {
+    text-align: center;
+    flex: 1;
+    color: #777;
+    font-size: 12px;
+    transition: 0.2s;
+}
+
+.nav-item.active {
+    color: #ff1a1a;
+    text-shadow: 0 0 8px #ff1a1a;
+}
+
+.nav-icon {
+    font-size: 22px;
+    margin-bottom: 4px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <h1>Parent <span>Dashboard</span></h1>
+    <div class="sub" id="subText">Loading…</div>
+</div>
+
+<div class="grid">
+    <div class="tile" onclick="go('parent-athlete-profile')">
+        <div class="icon">👤</div>
+        <div class="label">Athlete Profile</div>
+    </div>
+
+    <div class="tile" onclick="go('parent-results')">
+        <div class="icon">🏅</div>
+        <div class="label">Results</div>
+    </div>
+
+    <div class="tile" onclick="go('parent-schedule')">
+        <div class="icon">📅</div>
+        <div class="label">Schedule</div>
+    </div>
+
+    <div class="tile" onclick="go('parent-announcements')">
+        <div class="icon">💬</div>
+        <div class="label">Chat</div>
+    </div>
+
+    <div class="tile" onclick="go('parent-settings')">
+        <div class="icon">⚙️</div>
+        <div class="label">Settings</div>
+    </div>
+</div>
+
+<div class="bottom-nav">
+    <div class="nav-item active">
+        <div class="nav-icon">🏠</div>
+        Home
+    </div>
+    <div class="nav-item" onclick="go('parent-results')">
+        <div class="nav-icon">🏅</div>
+        Results
+    </div>
+    <div class="nav-item" onclick="go('parent-schedule')">
+        <div class="nav-icon">📅</div>
+        Schedule
+    </div>
+    <div class="nav-item" onclick="go('parent-announcements')">
+        <div class="nav-icon">💬</div>
+        Chat
+    </div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "parent") {
+    window.location.href = "../index.html";
+}
+
+function go(page) {
+    window.location.href = page + ".html";
+}
+
+async function loadParentDashboard() {
+    const email = localStorage.getItem("trackone-email");
+    if (!email) return;
+
+    const { data: parent } = await supabase
+        .from("users")
+        .select("*")
+        .eq("email", email)
+        .single();
+
+    if (!parent) {
+        document.getElementById("subText").textContent = "Parent account not found";
+        return;
+    }
+
+    const { data: links } = await supabase
+        .from("parent_links")
+        .select("athlete_id")
+        .eq("parent_id", parent.id);
+
+    if (!links || links.length === 0) {
+        document.getElementById("subText").textContent = "No linked athletes";
+        return;
+    }
+
+    const athleteIds = links.map(l => l.athlete_id);
+
+    const { data: athletes } = await supabase
+        .from("users")
+        .select("*")
+        .in("id", athleteIds);
+
+    if (!athletes || athletes.length === 0) {
+        document.getElementById("subText").textContent = "No linked athletes";
+        return;
+    }
+
+    if (athletes.length === 1) {
+        document.getElementById("subText").textContent =
+            `Linked Athlete: ${athletes[0].name}`;
+    } else {
+        document.getElementById("subText").textContent =
+            `Linked Athletes: ${athletes.length}`;
+    }
+
+    localStorage.setItem("trackone-linked-athletes", JSON.stringify(athletes));
+}
+
+loadParentDashboard();
+</script>
+
+</body>
+</html>

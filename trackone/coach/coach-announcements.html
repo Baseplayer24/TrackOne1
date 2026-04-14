@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* LOAD ALL CHATS FOR THIS USER */
+window.loadChatsForUser = async function (userId) {
+    const { data, error } = await supabase
+        .from("chat_members")
+        .select("chat_id, chats(id, name, is_group)")
+        .eq("user_id", userId);
+
+    if (error) {
+        console.error("loadChatsForUser error:", error);
+        return [];
+    }
+
+    return data.map(r => r.chats);
+};
+
+/* LOAD LAST MESSAGE FOR EACH CHAT */
+window.loadLastMessage = async function (chatId) {
+    const { data, error } = await supabase
+        .from("chat_messages")
+        .select("message, created_at")
+        .eq("receiver_id", chatId)
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+    if (error || !data.length) return null;
+    return data[0];
+};
+
+/* LOAD UNREAD COUNT */
+window.loadUnreadCount = async function (chatId, lastOpened) {
+    const { count, error } = await supabase
+        .from("chat_messages")
+        .select("*", { count: "exact", head: true })
+        .eq("receiver_id", chatId)
+        .gt("created_at", lastOpened);
+
+    if (error) return 0;
+    return count || 0;
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Coach Announcements — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* SAME UI AS YOUR ORIGINAL */
+:root {
+    --bg:#050509; --bg-elevated:#0b0b10; --bg-elevated-soft:#111119;
+    --accent:#ff1a1a; --text-main:#fff; --text-subtle:#a0a0b5;
+    --border-subtle:#20202a; --nav-height:64px; --header-height:82px;
+}
+body { margin:0; background:var(--bg); color:var(--text-main); font-family:system-ui; display:flex; flex-direction:column; min-height:100vh; }
+.to-header { height:var(--header-height); padding:14px 18px; display:flex; align-items:center; border-bottom:1px solid var(--border-subtle); background:linear-gradient(90deg,#050509,#08080f); }
+.to-header-title { font-size:20px; font-weight:800; text-transform:uppercase; }
+.to-header-title span { color:var(--accent); }
+.to-header-sub { margin-left:auto; font-size:13px; color:var(--text-subtle); }
+.to-page { flex:1; padding:16px 16px 90px; }
+.chat-section-title { font-size:13px; text-transform:uppercase; color:var(--text-subtle); margin:18px 0 8px; }
+.chat-card { background:var(--bg-elevated); border:1px solid var(--border-subtle); border-radius:14px; padding:14px; margin-bottom:10px; cursor:pointer; }
+.chat-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+.chat-title { font-size:15px; font-weight:700; }
+.chat-sub { font-size:12px; color:var(--text-subtle); margin-top:4px; }
+.unread-badge { float:right; background:var(--accent); color:#fff; padding:2px 8px; border-radius:999px; font-size:11px; }
+.to-bottom-nav { height:var(--nav-height); border-top:1px solid var(--border-subtle); background:#050509f0; display:flex; position:sticky; bottom:0; }
+.to-nav-item { flex:1; text-align:center; font-size:11px; color:var(--text-subtle); padding-top:6px; cursor:pointer; }
+.to-nav-item-active { color:var(--accent); font-weight:600; }
+</style>
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Team <span>Announcements</span></div>
+    <div class="to-header-sub">Chat Hub</div>
+</div>
+
+<div class="to-page">
+    <div class="chat-section-title">Pinned</div>
+    <div id="pinnedChannel"></div>
+
+    <div class="chat-section-title">Group Chats</div>
+    <div id="groupChats"></div>
+
+    <div class="chat-section-title">Direct Messages</div>
+    <div id="dmChats"></div>
+</div>
+
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('coach-home')"><div>🏠</div>Home</div>
+    <div class="to-nav-item to-nav-item-active"><div>💬</div>Chat</div>
+    <div class="to-nav-item" onclick="toGo('roster')"><div>👥</div>Roster</div>
+    <div class="to-nav-item" onclick="toGo('settings')"><div>⚙️</div>Settings</div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+function toGo(page) { window.location.href = page + ".html"; }
+
+const userId = localStorage.getItem("trackone-user-id");
+const lastOpenedMap = JSON.parse(localStorage.getItem("trackone-last-opened") || "{}");
+
+async function loadChats() {
+    const chats = await window.loadChatsForUser(userId);
+
+    const pinnedBox = document.getElementById("pinnedChannel");
+    const groupBox = document.getElementById("groupChats");
+    const dmBox = document.getElementById("dmChats");
+
+    pinnedBox.innerHTML = "";
+    groupBox.innerHTML = "";
+    dmBox.innerHTML = "";
+
+    for (const chat of chats) {
+        const lastMsg = await window.loadLastMessage(chat.id);
+        const lastOpened = lastOpenedMap[chat.id] || "1970-01-01T00:00:00Z";
+        const unread = await window.loadUnreadCount(chat.id, lastOpened);
+
+        const badge = unread > 0 ? `<span class="unread-badge">${unread}</span>` : "";
+        const preview = lastMsg ? lastMsg.message : "No messages yet";
+
+        const card = `
+            <div class="chat-card" onclick="openChat('${chat.id}')">
+                <div class="chat-title">${chat.name} ${badge}</div>
+                <div class="chat-sub">${preview}</div>
+            </div>
+        `;
+
+        if (chat.name === "Team Announcements") pinnedBox.innerHTML += card;
+        else if (chat.is_group) groupBox.innerHTML += card;
+        else dmBox.innerHTML += card;
+    }
+}
+
+function openChat(id) {
+    lastOpenedMap[id] = new Date().toISOString();
+    localStorage.setItem("trackone-last-opened", JSON.stringify(lastOpenedMap));
+
+    localStorage.setItem("trackone-chat-thread", id);
+    window.location.href = "coach-chat.html";
+}
+
+loadChats();
+</script>
+
+</body>
+</html>

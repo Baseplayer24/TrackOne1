@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE ACCOUNT CREATION -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+async function checkEmailLive() {
+    const email = document.getElementById("email").value.trim().toLowerCase();
+    if (!email) return setEmailStatus("", "");
+
+    const { data } = await supabase
+        .from("users")
+        .select("email")
+        .eq("email", email);
+
+    if (data && data.length > 0) {
+        setEmailStatus("This email is already taken.", "error");
+    } else {
+        setEmailStatus("Email is available ✔", "ok");
+    }
+}
+
+function setEmailStatus(message, type) {
+    const el = document.getElementById("email-status");
+    el.textContent = message;
+    el.className = "email-status" + (type ? " " + type : "");
+}
+
+async function createAccount() {
+    const name = document.getElementById("name").value.trim();
+    const email = document.getElementById("email").value.trim().toLowerCase();
+    const password = document.getElementById("password").value.trim();
+
+    if (!name || !email || !password) {
+        alert("Please fill out all fields.");
+        return;
+    }
+
+    const { data: existingEmail } = await supabase
+        .from("users")
+        .select("email")
+        .eq("email", email);
+
+    if (existingEmail && existingEmail.length > 0) {
+        alert("An account with this email already exists.");
+        return;
+    }
+
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: email,
+        password: password
+    });
+
+    if (authError) {
+        alert("Error creating account: " + authError.message);
+        return;
+    }
+
+    const userId = authData.user.id;
+
+    const { error: insertError } = await supabase.from("users").insert({
+        id: userId,
+        name: name,
+        email: email,
+        role: "none"
+    });
+
+    if (insertError) {
+        alert("Error saving user profile.");
+        return;
+    }
+
+    localStorage.setItem("trackone-email", email);
+
+    sendWelcomeEmail(name, email);
+
+    window.location.href = "ai-onboarding.html";
+}
+
+window.checkEmailLive = checkEmailLive;
+window.createAccount = createAccount;
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create Account — TrackOne</title>
+
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+
+    body {
+        background: #000;
+        color: #fff;
+        height: 100vh;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .bg {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at top, #1a1a1a, #000 70%);
+        z-index: -2;
+    }
+
+    .energy {
+        position: absolute;
+        width: 140%;
+        height: 140%;
+        top: -20%;
+        left: -20%;
+        background: repeating-linear-gradient(
+            115deg,
+            rgba(255, 26, 26, 0.08) 0px,
+            rgba(255, 26, 26, 0.08) 2px,
+            transparent 2px,
+            transparent 6px
+        );
+        animation: moveLines 6s linear infinite;
+        z-index: -1;
+        opacity: 0.4;
+    }
+
+    @keyframes moveLines {
+        from { transform: translateX(0); }
+        to { transform: translateX(-120px); }
+    }
+
+    .panel {
+        width: 360px;
+        padding: 30px;
+        margin: auto;
+        margin-top: 110px;
+        background: rgba(20, 20, 20, 0.7);
+        border: 1px solid #ff1a1a55;
+        border-radius: 16px;
+        backdrop-filter: blur(10px);
+        animation: fadeUp 1s ease forwards;
+        opacity: 0;
+        transform: translateY(40px);
+    }
+
+    @keyframes fadeUp {
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    h1 {
+        font-size: 32px;
+        text-align: center;
+        margin-bottom: 10px;
+        font-weight: 800;
+    }
+
+    h1 span {
+        color: #ff1a1a;
+        text-shadow: 0 0 12px rgba(255, 26, 26, 0.6);
+    }
+
+    .tagline {
+        text-align: center;
+        font-size: 14px;
+        color: #bbb;
+        margin-bottom: 20px;
+        letter-spacing: 0.1em;
+    }
+
+    .field-wrap { margin-top: 10px; }
+
+    input {
+        width: 100%;
+        padding: 14px;
+        border-radius: 12px;
+        border: 1px solid #222;
+        background: #0a0a0a;
+        color: white;
+        font-size: 16px;
+        transition: 0.2s;
+    }
+
+    input:focus {
+        border-color: #ff1a1a;
+        box-shadow: 0 0 12px rgba(255, 26, 26, 0.4);
+        outline: none;
+    }
+
+    .email-status {
+        font-size: 12px;
+        margin-top: 4px;
+        min-height: 16px;
+    }
+
+    .email-status.ok { color: #4ade80; }
+    .email-status.error { color: #f97373; }
+
+    button {
+        width: 100%;
+        padding: 14px;
+        margin-top: 15px;
+        background: #ff1a1a;
+        border: none;
+        border-radius: 12px;
+        color: white;
+        font-size: 18px;
+        cursor: pointer;
+        transition: 0.2s;
+        box-shadow: 0 0 14px rgba(255, 26, 26, 0.4);
+        font-weight: 600;
+    }
+
+    button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0 20px rgba(255, 26, 26, 0.6);
+    }
+
+    .switch {
+        margin-top: 18px;
+        text-align: center;
+        color: #888;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+
+    .switch:hover {
+        color: #ff1a1a;
+        text-shadow: 0 0 8px rgba(255, 26, 26, 0.6);
+    }
+</style>
+</head>
+
+<body>
+
+<div class="bg"></div>
+<div class="energy"></div>
+
+<div class="panel">
+    <h1>Create <span>Account</span></h1>
+    <div class="tagline">Join the TrackOne System</div>
+
+    <div class="field-wrap">
+        <input id="name" placeholder="Full Name">
+    </div>
+
+    <div class="field-wrap">
+        <input id="email" placeholder="Email" oninput="checkEmailLive()">
+        <div id="email-status" class="email-status"></div>
+    </div>
+
+    <div class="field-wrap">
+        <input id="password" type="password" placeholder="Password">
+    </div>
+
+    <button onclick="createAccount()">Create Account</button>
+
+    <div class="switch" onclick="window.location.href='login.html'">
+        Already have an account? Login
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+<script>
+(function() {
+    emailjs.init("4MG-IHkCPEGn1Jfid");
+})();
+
+function sendWelcomeEmail(name, email) {
+    emailjs.send("service_9y06t7d", "template_b1kct0d", {
+        to_email: email
+    });
+}
+</script>
+
+</body>
+</html>

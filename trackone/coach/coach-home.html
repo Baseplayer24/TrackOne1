@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE IMPORT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* USERS → roster */
+window.listenForUsers = async function (callback) {
+    const { data, error } = await supabase
+        .from("users")
+        .select("id, name, email");
+
+    if (error) {
+        console.error("listenForUsers error:", error);
+        callback({});
+        return;
+    }
+
+    const map = {};
+    (data || []).forEach(u => {
+        map[u.email] = { name: u.name, email: u.email, role: "athlete" };
+    });
+    callback(map);
+};
+
+/* TODAY PRACTICE ATTENDANCE */
+window.listenForTodayAttendance = async function (date, callback) {
+    const { data, error } = await supabase
+        .from("practice_attendance")
+        .select("email, status, name")
+        .eq("date", date);
+
+    if (error) {
+        console.error("listenForTodayAttendance error:", error);
+        callback({});
+        return;
+    }
+
+    const map = {};
+    (data || []).forEach(row => {
+        map[row.email] = {
+            email: row.email,
+            status: row.status,
+            name: row.name
+        };
+    });
+    callback(map);
+};
+
+/* UNREAD CHATS (since last login) */
+window.listenForUnreadChats = async function (email, callback) {
+    const userId = localStorage.getItem("trackone-user-id");
+    if (!userId) {
+        callback({});
+        return;
+    }
+
+    const lastLogin = localStorage.getItem("trackone-last-login") || "1970-01-01T00:00:00Z";
+
+    const { data: memberRows, error: memberErr } = await supabase
+        .from("chat_members")
+        .select("chat_id")
+        .eq("user_id", userId);
+
+    if (memberErr || !memberRows?.length) {
+        callback({});
+        return;
+    }
+
+    const chatIds = memberRows.map(r => r.chat_id);
+
+    const { data: msgs, error: msgErr } = await supabase
+        .from("chat_messages")
+        .select("receiver_id, created_at")
+        .in("receiver_id", chatIds)
+        .gt("created_at", lastLogin);
+
+    if (msgErr) {
+        console.error("listenForUnreadChats error:", msgErr);
+        callback({});
+        return;
+    }
+
+    const counts = {};
+    (msgs || []).forEach(m => {
+        counts[m.receiver_id] = (counts[m.receiver_id] || 0) + 1;
+    });
+
+    callback(counts);
+};
+
+/* MEETS BY GENDER */
+window.listenForMeets = async function (gender, callback) {
+    const { data, error } = await supabase
+        .from("meets")
+        .select("id, name, date, status, gender")
+        .eq("gender", gender);
+
+    if (error) {
+        console.error("listenForMeets error:", error);
+        callback({});
+        return;
+    }
+
+    const map = {};
+    (data || []).forEach(m => {
+        map[m.id] = m;
+    });
+    callback(map);
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Coach Dashboard — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<style>
+/* ===========================
+   TRACKONE OS BASE THEME
+   =========================== */
+
+:root {
+    --bg: #050509;
+    --bg-elevated: #0b0b10;
+    --bg-elevated-soft: #111119;
+    --accent: #ff1a1a;
+    --accent-soft: #ff1a1a22;
+    --accent-strong: #ff1a1acc;
+    --text-main: #ffffff;
+    --text-subtle: #a0a0b5;
+    --border-subtle: #20202a;
+    --border-strong: #ff1a1a55;
+    --shadow-soft: 0 0 18px rgba(0,0,0,0.6);
+    --shadow-strong: 0 0 32px rgba(0,0,0,0.9);
+    --radius-lg: 18px;
+    --radius-md: 12px;
+    --radius-sm: 8px;
+    --nav-height: 64px;
+    --header-height: 82px;
+    --transition-fast: 0.16s ease-out;
+    --transition-med: 0.22s ease-out;
+    --font-main: system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+}
+
+[data-theme="light"] {
+    --bg: #f5f5f9;
+    --bg-elevated: #ffffff;
+    --bg-elevated-soft: #f0f0f7;
+    --accent: #e02020;
+    --accent-soft: #e0202018;
+    --accent-strong: #e02020dd;
+    --text-main: #050509;
+    --text-subtle: #55556a;
+    --border-subtle: #d0d0e0;
+    --border-strong: #e0202066;
+    --shadow-soft: 0 0 14px rgba(0,0,0,0.08);
+    --shadow-strong: 0 0 26px rgba(0,0,0,0.16);
+}
+
+/* GLOBAL */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text-main);
+    font-family: var(--font-main);
+    -webkit-font-smoothing: antialiased;
+}
+
+body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+/* HEADER */
+.to-header {
+    height: var(--header-height);
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: linear-gradient(90deg, #050509, #08080f);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+}
+.to-header-title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.to-header-title span { color: var(--accent); }
+.to-header-sub {
+    font-size: 13px;
+    color: var(--text-subtle);
+    margin-left: auto;
+    margin-right: 12px;
+    white-space: nowrap;
+}
+.to-theme-toggle {
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated-soft);
+    color: var(--text-subtle);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+.to-theme-toggle:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* PAGE */
+.to-page {
+    flex: 1;
+    padding: 16px 16px 80px;
+    max-width: 960px;
+    margin: 0 auto;
+}
+
+/* WIDGETS */
+.to-widget-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+}
+@media (max-width: 720px) {
+    .to-widget-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+    .to-widget-row { grid-template-columns: 1fr; }
+}
+.to-widget {
+    background: radial-gradient(circle at top left, #1a1a22, #050509);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px;
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-soft);
+    position: relative;
+    overflow: hidden;
+}
+.to-widget::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at top right, #ff1a1a11, transparent 60%);
+    pointer-events: none;
+}
+.to-widget-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-subtle);
+}
+.to-widget-value {
+    font-size: 26px;
+    font-weight: 700;
+    margin-top: 6px;
+}
+.to-widget-sub {
+    font-size: 12px;
+    color: var(--text-subtle);
+    margin-top: 4px;
+}
+
+/* TILES & CARDS */
+.to-tile {
+    background: var(--bg-elevated);
+    border-radius: var(--radius-lg);
+    padding: 14px 14px 12px;
+    border: 1px solid var(--border-subtle);
+    margin-bottom: 12px;
+    box-shadow: var(--shadow-soft);
+    cursor: pointer;
+    transition: var(--transition-med);
+}
+.to-tile:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-strong);
+}
+.to-tile-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.to-tile-title {
+    font-size: 16px;
+    font-weight: 700;
+}
+.to-tile-sub {
+    font-size: 13px;
+    color: var(--text-subtle);
+    margin-top: 2px;
+}
+.to-tile-icon {
+    margin-left: auto;
+    font-size: 22px;
+}
+
+/* BUTTONS */
+.to-btn {
+    font-family: var(--font-main);
+    font-size: 13px;
+    border-radius: 999px;
+    padding: 8px 14px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+.to-btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent-strong);
+    box-shadow: 0 0 18px var(--accent-soft);
+}
+.to-btn-ghost {
+    background: transparent;
+    color: var(--text-subtle);
+    border-color: var(--border-subtle);
+}
+.to-btn-ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* GENDER TOGGLE */
+.gender-toggle {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+.gender-btn {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated-soft);
+    color: var(--text-subtle);
+    cursor: pointer;
+    transition: var(--transition-fast);
+    font-size: 13px;
+}
+.gender-btn-active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+}
+
+/* ROWS */
+.to-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.to-half { flex: 1; }
+.to-card {
+    background: var(--bg-elevated);
+    border-radius: var(--radius-lg);
+    padding: 14px;
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-soft);
+    cursor: pointer;
+    transition: var(--transition-med);
+}
+.to-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-strong);
+}
+
+/* BOTTOM NAV */
+.to-bottom-nav {
+    height: var(--nav-height);
+    border-top: 1px solid var(--border-subtle);
+    background: #050509f0;
+    backdrop-filter: blur(16px);
+    display: flex;
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+}
+.to-nav-item {
+    flex: 1;
+    font-size: 11px;
+    text-align: center;
+    color: var(--text-subtle);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+.to-nav-item-icon { font-size: 18px; }
+.to-nav-item-active {
+    color: var(--accent);
+    font-weight: 600;
+    position: relative;
+}
+.to-nav-item-active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 40%;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--accent);
+}
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Track<span>One</span> OS</div>
+    <div class="to-header-sub">Coach Control Center • Season 2026</div>
+    <div class="to-theme-toggle" onclick="toggleTheme()"><span>🌓</span> Theme</div>
+</div>
+
+<!-- MAIN PAGE -->
+<div class="to-page">
+
+    <!-- WIDGETS -->
+    <div class="to-widget-row">
+        <div class="to-widget">
+            <div class="to-widget-label">Attendance Today</div>
+            <div class="to-widget-value" id="w-attendance-main">--</div>
+            <div class="to-widget-sub" id="w-attendance-sub">Loading...</div>
+        </div>
+
+        <div class="to-widget">
+            <div class="to-widget-label">Upcoming Meets</div>
+            <div class="to-widget-value" id="w-meets-main">--</div>
+            <div class="to-widget-sub">Next 14 days</div>
+        </div>
+
+        <div class="to-widget">
+            <div class="to-widget-label">Unread Chats</div>
+            <div class="to-widget-value" id="w-chat-main">--</div>
+            <div class="to-widget-sub">Since last login</div>
+        </div>
+    </div>
+
+    <!-- QUICK ACTIONS -->
+    <div class="to-tile" style="cursor:default;">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Quick Actions</div>
+                <div class="to-tile-sub">Jump straight into what matters today</div>
+            </div>
+            <div class="to-tile-icon">⚡️</div>
+        </div>
+
+        <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:8px;">
+            <button class="to-btn to-btn-primary" onclick="toGo('attendance')">Start Attendance</button>
+            <button class="to-btn to-btn-ghost" onclick="toGo('schedule')">View Schedule</button>
+            <button class="to-btn to-btn-ghost" onclick="toGo('coach-announcement')">Open Chat Hub</button>
+            <button class="to-btn to-btn-ghost" onclick="toGo('roster')">Open Roster</button>
+            <button class="to-btn to-btn-ghost" onclick="toGo('results')">View Results</button>
+        </div>
+
+        <!-- GENDER TOGGLE -->
+        <div class="gender-toggle">
+            <div id="genderBoys" class="gender-btn">Boys</div>
+            <div id="genderGirls" class="gender-btn">Girls</div>
+        </div>
+    </div>
+
+    <!-- ROSTER TILE -->
+    <div class="to-tile" onclick="toGo('roster')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Manage Roster</div>
+                <div class="to-tile-sub">Athletes • Groups • Profiles</div>
+            </div>
+            <div class="to-tile-icon">👥</div>
+        </div>
+    </div>
+
+    <!-- SCHEDULE TILE -->
+    <div class="to-tile" onclick="toGo('schedule')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Schedule & Meets</div>
+                <div class="to-tile-sub">Build meets, lineups, and travel plans</div>
+            </div>
+            <div class="to-tile-icon">📅</div>
+        </div>
+    </div>
+
+    <!-- CHAT HUB TILE -->
+    <div class="to-tile" onclick="toGo('coach-announcement')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Chat Hub</div>
+                <div class="to-tile-sub">Pinned team channel • Groups • DMs</div>
+            </div>
+            <div class="to-tile-icon">💬</div>
+        </div>
+    </div>
+
+    <!-- ROW: RESULTS / RECORDS -->
+    <div class="to-row">
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('results')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Results</div>
+                        <div class="to-tile-sub">Enter marks • PR tracking</div>
+                    </div>
+                    <div class="to-tile-icon">🏅</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('records')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Records</div>
+                        <div class="to-tile-sub">School bests • Top‑10 lists</div>
+                    </div>
+                    <div class="to-tile-icon">📊</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROW: ATTENDANCE / CHAT -->
+    <div class="to-row">
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('attendance')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Attendance</div>
+                        <div class="to-tile-sub">Daily check‑ins • Logs</div>
+                    </div>
+                    <div class="to-tile-icon">📝</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('coach-announcement')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Chat Hub</div>
+                        <div class="to-tile-sub">Team‑wide messaging</div>
+                    </div>
+                    <div class="to-tile-icon">💬</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item to-nav-item-active">
+        <div class="to-nav-item-icon">🏠</div>
+        Home
+    </div>
+    <div class="to-nav-item" onclick="toGo('roster')">
+        <div class="to-nav-item-icon">👥</div>
+        Roster
+    </div>
+    <div class="to-nav-item" onclick="toGo('schedule')">
+        <div class="to-nav-item-icon">📅</div>
+        Schedule
+    </div>
+    <div class="to-nav-item" onclick="toGo('settings')">
+        <div class="to-nav-item-icon">⚙️</div>
+        Settings
+    </div>
+</div>
+
+<script>
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+/* THEME */
+(function initTheme() {
+    const saved = localStorage.getItem("trackone-theme") || "dark";
+    if (saved === "light") {
+        document.documentElement.setAttribute("data-theme", "light");
+    }
+})();
+function toggleTheme() {
+    const current = document.documentElement.getAttribute("data-theme");
+    const next = current === "light" ? "dark" : "light";
+    if (next === "light") {
+        document.documentElement.setAttribute("data-theme", "light");
+    } else {
+        document.documentElement.removeAttribute("data-theme");
+    }
+    localStorage.setItem("trackone-theme", next);
+}
+
+/* NAV */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* GLOBALS */
+let roster = [];
+let todayAttendance = {};
+let unreadChats = {};
+let meetsData = {};
+
+const coachEmail = localStorage.getItem("trackone-email");
+const today = new Date().toISOString().split("T")[0];
+
+/* GENDER TOGGLE */
+let selectedGender = localStorage.getItem("trackone-meet-gender") || "boys";
+
+const boysBtn = document.getElementById("genderBoys");
+const girlsBtn = document.getElementById("genderGirls");
+
+function updateGenderUI() {
+    boysBtn.classList.remove("gender-btn-active");
+    girlsBtn.classList.remove("gender-btn-active");
+
+    if (selectedGender === "boys") boysBtn.classList.add("gender-btn-active");
+    else girlsBtn.classList.add("gender-btn-active");
+}
+
+boysBtn.onclick = () => {
+    selectedGender = "boys";
+    localStorage.setItem("trackone-meet-gender", "boys");
+    updateGenderUI();
+    loadMeets();
+};
+girlsBtn.onclick = () => {
+    selectedGender = "girls";
+    localStorage.setItem("trackone-meet-gender", "girls");
+    updateGenderUI();
+    loadMeets();
+};
+
+updateGenderUI();
+
+/* ROSTER */
+window.listenForUsers(users => {
+    roster = Object.values(users).filter(u => u.role !== "admin");
+    hydrateAttendanceWidget();
+});
+
+/* TODAY ATTENDANCE */
+window.listenForTodayAttendance(today, data => {
+    todayAttendance = data || {};
+    hydrateAttendanceWidget();
+});
+
+/* UNREAD CHATS */
+window.listenForUnreadChats(coachEmail, data => {
+    unreadChats = data || {};
+    hydrateUnreadWidget();
+});
+
+/* MEETS */
+function loadMeets() {
+    window.listenForMeets(selectedGender, data => {
+        meetsData = data || {};
+        hydrateMeetsWidget();
+    });
+}
+loadMeets();
+
+/* WIDGETS */
+function hydrateAttendanceWidget() {
+    if (!roster.length) return;
+
+    const entries = Object.values(todayAttendance);
+    const totalMarked = entries.length;
+    const present = entries.filter(e => e.status === "Present").length;
+
+    document.getElementById("w-attendance-main").innerText =
+        totalMarked === 0 ? "—" : `${present}/${totalMarked}`;
+
+    document.getElementById("w-attendance-sub").innerText =
+        totalMarked === 0 ? "No logs yet today" : `${totalMarked - present} marked absent`;
+}
+
+function hydrateUnreadWidget() {
+    const totalUnread = Object.values(unreadChats).reduce((sum, n) => sum + n, 0);
+    document.getElementById("w-chat-main").innerText = totalUnread;
+}
+
+function hydrateMeetsWidget() {
+    const meets = Object.values(meetsData);
+    if (!meets.length) {
+        document.getElementById("w-meets-main").innerText = "0";
+        return;
+    }
+
+    const now = new Date();
+    const twoWeeks = new Date();
+    twoWeeks.setDate(now.getDate() + 14);
+
+    const upcoming = meets.filter(m => {
+        const d = new Date(m.date);
+        return d >= now && d <= twoWeeks && m.status !== "Cancelled";
+    });
+
+    document.getElementById("w-meets-main").innerText = upcoming.length;
+}
+
+/* UPDATE LAST LOGIN (for next unread calculation) */
+localStorage.setItem("trackone-last-login", new Date().toISOString());
+</script>
+
+</body>
+</html>

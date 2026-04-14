@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Parent Schedule — TrackOne</title>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Inter',sans-serif; }
+body { background:#000; color:#fff; padding-bottom:90px; }
+
+/* HEADER */
+.header { text-align:center; padding:30px 0 10px; }
+.header h1 { font-size:26px; font-weight:700; }
+.header span { color:#ff1a1a; }
+.sub { font-size:14px; color:#777; margin-top:4px; }
+
+/* FILTERS */
+.filters { display:flex; gap:10px; padding:0 20px 10px; flex-wrap:wrap; }
+select {
+    background:#111;
+    color:#fff;
+    border-radius:10px;
+    border:1px solid #222;
+    padding:8px 10px;
+    font-size:13px;
+}
+
+/* MEET CARD */
+.meet-card {
+    background:#0a0a0a;
+    border:1.5px solid #ff1a1a55;
+    border-radius:16px;
+    margin:16px 20px;
+    padding:16px;
+    box-shadow:0 0 12px #ff1a1a22;
+}
+.meet-title { font-size:16px; font-weight:600; }
+.meta { font-size:13px; color:#ccc; margin-top:4px; }
+
+.tag-row { margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
+.tag {
+    font-size:11px;
+    padding:4px 8px;
+    border-radius:999px;
+    border:1px solid #444;
+    color:#ccc;
+}
+.tag.red { border-color:#ff1a1a; color:#ff9a9a; }
+
+/* MONTH HEADER */
+.month-header {
+    font-size:16px;
+    font-weight:700;
+    margin:20px 20px 10px;
+    color:#ff1a1a;
+}
+
+/* BOTTOM NAV */
+.bottom-nav {
+    position:fixed;
+    bottom:0;
+    left:0;
+    width:100%;
+    height:75px;
+    background:#0a0a0a;
+    border-top:1px solid #222;
+    display:flex;
+    justify-content:space-around;
+    align-items:center;
+}
+.nav-item { text-align:center; flex:1; color:#777; font-size:12px; cursor:pointer; }
+.nav-item.active { color:#ff1a1a; text-shadow:0 0 8px #ff1a1a; }
+.nav-icon { font-size:22px; margin-bottom:4px; }
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <h1>Meet <span>Schedule</span></h1>
+    <div class="sub">Filter meets by gender, level, or status</div>
+</div>
+
+<div class="filters">
+    <select id="filter-gender" onchange="renderSchedule()">
+        <option value="">All Genders</option>
+        <option value="Boys">Boys</option>
+        <option value="Girls">Girls</option>
+    </select>
+
+    <select id="filter-level" onchange="renderSchedule()">
+        <option value="">All Levels</option>
+        <option value="Varsity">Varsity</option>
+        <option value="Junior Varsity">Junior Varsity</option>
+        <option value="9/10">9/10</option>
+    </select>
+
+    <select id="filter-status" onchange="renderSchedule()">
+        <option value="">All Status</option>
+        <option value="Scheduled">Scheduled</option>
+        <option value="Cancelled">Cancelled</option>
+    </select>
+</div>
+
+<div id="schedule-list"></div>
+
+<div class="bottom-nav">
+    <div class="nav-item" onclick="go('parent-home')">
+        <div class="nav-icon">🏠</div>Home
+    </div>
+    <div class="nav-item" onclick="go('parent-results')">
+        <div class="nav-icon">🏅</div>Results
+    </div>
+    <div class="nav-item active">
+        <div class="nav-icon">📅</div>Schedule
+    </div>
+    <div class="nav-item" onclick="go('parent-announcements')">
+        <div class="nav-icon">💬</div>Chat
+    </div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "parent") {
+    window.location.href = "../index.html";
+}
+
+function go(page) {
+    window.location.href = page + ".html";
+}
+
+let meets = [];
+
+async function loadMeets() {
+    const { data } = await supabase
+        .from("meets")
+        .select("*")
+        .order("date", { ascending: true });
+
+    meets = data || [];
+    renderSchedule();
+}
+
+function renderSchedule() {
+    const g = document.getElementById("filter-gender").value;
+    const l = document.getElementById("filter-level").value;
+    const s = document.getElementById("filter-status").value;
+
+    let filtered = meets.filter(m => {
+        if (g && m.gender !== g) return false;
+        if (l && !(m.level || "").toLowerCase().includes(l.toLowerCase())) return false;
+        if (s && m.status !== s) return false;
+        return true;
+    });
+
+    const box = document.getElementById("schedule-list");
+
+    if (!filtered.length) {
+        box.innerHTML = `<div style="text-align:center;color:#777;margin-top:30px;">No meets match these filters.</div>`;
+        return;
+    }
+
+    let html = "";
+    let currentMonth = "";
+
+    filtered.forEach(m => {
+        const month = m.date
+            ? new Date(m.date).toLocaleString("en-US", { month: "long" })
+            : "Unknown";
+
+        if (month !== currentMonth) {
+            currentMonth = month;
+            html += `<div class="month-header">${month}</div>`;
+        }
+
+        html += `
+            <div class="meet-card">
+                <div class="meet-title">${m.name}</div>
+                <div class="meta">${m.date} • ${m.time || ""}</div>
+                <div class="meta">${m.location || ""}</div>
+
+                <div class="tag-row">
+                    <div class="tag">${m.gender}</div>
+                    <div class="tag">${m.level}</div>
+                    <div class="tag ${m.status === 'Cancelled' ? 'red' : ''}">${m.status}</div>
+                </div>
+            </div>
+        `;
+    });
+
+    box.innerHTML = html;
+}
+
+loadMeets();
+</script>
+
+</body>
+</html>

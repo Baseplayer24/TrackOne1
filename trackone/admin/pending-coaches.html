@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE IMPORT -->
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// CONNECT TO SUPABASE
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* ============================================================
+   LOAD REQUESTS (Supabase)
+   ============================================================ */
+window.loadRequests = async function () {
+  const { data, error } = await supabase
+    .from("coach_requests")
+    .select("*")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true });
+
+  return data || [];
+};
+
+/* ============================================================
+   LOAD USERS (Supabase)
+   ============================================================ */
+window.loadUsers = async function () {
+  const { data, error } = await supabase
+    .from("users")
+    .select("*");
+
+  return data || [];
+};
+
+/* ============================================================
+   SAVE REQUESTS (Supabase)
+   ============================================================ */
+window.saveRequests = async function (requests) {
+  // This function is no longer needed in Supabase
+  // but we keep it for compatibility
+};
+
+/* ============================================================
+   SAVE USERS (Supabase)
+   ============================================================ */
+window.saveUsers = async function (users) {
+  for (const user of users) {
+    await supabase
+      .from("users")
+      .update({ role: user.role })
+      .eq("email", user.email);
+  }
+};
+
+/* ============================================================
+   LIVE LISTENER (Supabase)
+   ============================================================ */
+window.listenForRequests = function (callback) {
+  supabase
+    .channel("coach_requests_changes")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "coach_requests" },
+      async () => {
+        const { data } = await supabase
+          .from("coach_requests")
+          .select("*")
+          .eq("status", "pending");
+
+        callback(data || []);
+      }
+    )
+    .subscribe();
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Pending Coach Requests — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<style>
+/* ============================================================
+   TRACKONE OS ADMIN THEME
+   ============================================================ */
+
+:root {
+    --bg: #050509;
+    --bg-elevated: #0b0b10;
+    --bg-soft: #111119;
+    --accent: #ff1a1a;
+    --accent-soft: #ff1a1a22;
+    --accent-strong: #ff1a1acc;
+    --text-main: #ffffff;
+    --text-subtle: #a0a0b5;
+    --border: #20202a;
+    --radius: 16px;
+    --shadow: 0 0 26px rgba(0,0,0,0.6);
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text-main);
+    font-family: var(--font);
+}
+
+/* HEADER */
+.to-header {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #050509, #0a0a12);
+    display: flex;
+    align-items: center;
+}
+
+.to-header-title {
+    font-size: 22px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+.to-header-title span {
+    color: var(--accent);
+}
+
+.to-header-sub {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--text-subtle);
+}
+
+/* PAGE */
+.to-page {
+    padding: 20px;
+    max-width: 700px;
+    margin: 0 auto;
+}
+
+/* CARD */
+.to-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+    transition: 0.2s;
+}
+.to-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+}
+
+.to-tile-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.to-tile-title {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.to-tile-sub {
+    font-size: 13px;
+    color: var(--text-subtle);
+}
+
+.to-tile-icon {
+    font-size: 22px;
+}
+
+/* BUTTONS */
+.to-btn {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    transition: 0.2s;
+}
+
+.to-btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent-strong);
+    box-shadow: 0 0 18px var(--accent-soft);
+}
+.to-btn-primary:hover {
+    box-shadow: 0 0 26px var(--accent-soft);
+}
+
+.to-btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-subtle);
+}
+.to-btn-ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* EMPTY STATE */
+.to-list-empty {
+    text-align: center;
+    color: var(--text-subtle);
+    padding: 20px;
+}
+
+/* BOTTOM NAV */
+.to-bottom-nav {
+    height: 64px;
+    border-top: 1px solid var(--border);
+    background: #050509f0;
+    backdrop-filter: blur(16px);
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+}
+
+.to-nav-item {
+    flex: 1;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-subtle);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    cursor: pointer;
+}
+.to-nav-item-active {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.to-nav-item-icon {
+    font-size: 18px;
+    margin-bottom: 2px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Pending <span>Coaches</span></div>
+    <div class="to-header-sub">Approve or deny access</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+    <div id="list"></div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')">
+        <div class="to-nav-item-icon">🏠</div>Home
+    </div>
+    <div class="to-nav-item to-nav-item-active">
+        <div class="to-nav-item-icon">🛂</div>Requests
+    </div>
+    <div class="to-nav-item" onclick="toGo('admin-settings')">
+        <div class="to-nav-item-icon">⚙️</div>Settings
+    </div>
+</div>
+
+<script>
+/* ============================================================
+   ROLE GATE
+   ============================================================ */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+/* ============================================================
+   RENDER LIST
+   ============================================================ */
+function render(requests) {
+    const list = document.getElementById("list");
+
+    if (!requests.length) {
+        list.innerHTML = `<div class="to-list-empty">No pending requests</div>`;
+        return;
+    }
+
+    list.innerHTML = requests.map((req, index) => `
+        <div class="to-card">
+            <div class="to-tile-header">
+                <div>
+                    <div class="to-tile-title">${req.name}</div>
+                    <div class="to-tile-sub">${req.email}</div>
+                </div>
+                <div class="to-tile-icon">🛂</div>
+            </div>
+
+            <div style="margin-top:14px; display:flex; gap:10px;">
+                <button class="to-btn to-btn-primary" onclick="approve('${req.id}', '${req.email}')">Approve</button>
+                <button class="to-btn to-btn-ghost" onclick="denyReq('${req.id}')">Deny</button>
+            </div>
+        </div>
+    `).join("");
+}
+
+/* ============================================================
+   APPROVE COACH (Supabase)
+   ============================================================ */
+async function approve(requestId, email) {
+    // Update user role
+    await supabase
+        .from("users")
+        .update({ role: "coach" })
+        .eq("email", email);
+
+    // Mark request as approved
+    await supabase
+        .from("coach_requests")
+        .update({ status: "approved" })
+        .eq("id", requestId);
+
+    sessionStorage.setItem("coachJustApproved", "yes");
+    window.location.href = "approve-coach.html";
+}
+
+/* ============================================================
+   DENY COACH (Supabase)
+   ============================================================ */
+async function denyReq(requestId) {
+    await supabase
+        .from("coach_requests")
+        .update({ status: "denied" })
+        .eq("id", requestId);
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* ============================================================
+   LIVE LISTENER
+   ============================================================ */
+listenForRequests(render);
+
+// Initial load
+loadRequests().then(render);
+</script>
+
+</body>
+</html>

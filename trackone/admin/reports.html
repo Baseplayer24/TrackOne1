@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Reports — TrackOne OS (Admin)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* ============================================================
+   TRACKONE OS ADMIN THEME
+   ============================================================ */
+
+:root {
+    --bg:#050509;
+    --bg-elevated:#0b0b10;
+    --bg-soft:#111119;
+    --accent:#ff1a1a;
+    --accent-soft:#ff1a1a22;
+    --accent-strong:#ff1a1acc;
+    --text-main:#fff;
+    --text-subtle:#a0a0b5;
+    --border:#20202a;
+    --radius:16px;
+    --shadow:0 0 26px rgba(0,0,0,0.6);
+    --font:system-ui,-apple-system,BlinkMacSystemFont,"Inter",sans-serif;
+}
+
+body {
+    margin:0;
+    background:var(--bg);
+    color:var(--text-main);
+    font-family:var(--font);
+}
+
+/* HEADER */
+.to-header {
+    padding:20px;
+    border-bottom:1px solid var(--border);
+    background:linear-gradient(90deg,#050509,#0a0a12);
+    display:flex;
+    align-items:center;
+}
+.to-header-title {
+    font-size:22px;
+    font-weight:800;
+    text-transform:uppercase;
+}
+.to-header-title span { color:var(--accent); }
+.to-header-sub {
+    margin-left:auto;
+    font-size:13px;
+    color:var(--text-subtle);
+}
+
+/* PAGE */
+.to-page {
+    padding:20px;
+    max-width:700px;
+    margin:0 auto;
+}
+
+/* CARD */
+.to-card {
+    background:var(--bg-elevated);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:18px;
+    margin-bottom:14px;
+    box-shadow:var(--shadow);
+    transition:0.2s;
+}
+.to-card:hover {
+    border-color:var(--accent);
+    transform:translateY(-2px);
+}
+
+.to-tile-title {
+    font-size:17px;
+    font-weight:700;
+}
+.to-tile-sub {
+    font-size:13px;
+    color:var(--text-subtle);
+    margin-top:4px;
+}
+
+/* EMPTY */
+.to-list-empty {
+    text-align:center;
+    color:var(--text-subtle);
+    padding:20px;
+}
+
+/* NAV */
+.to-bottom-nav {
+    height:64px;
+    border-top:1px solid var(--border);
+    background:#050509f0;
+    backdrop-filter:blur(16px);
+    display:flex;
+    position:fixed;
+    bottom:0;
+    width:100%;
+}
+.to-nav-item {
+    flex:1;
+    text-align:center;
+    font-size:11px;
+    color:var(--text-subtle);
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    cursor:pointer;
+}
+.to-nav-item-active {
+    color:var(--accent);
+    font-weight:600;
+}
+.to-nav-item-icon {
+    font-size:18px;
+    margin-bottom:2px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Team <span>Reports</span></div>
+    <div class="to-header-sub">Issues • Flags • Feedback</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+    <div id="reports"></div>
+</div>
+
+<!-- NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')">
+        <div class="to-nav-item-icon">🏠</div>Home
+    </div>
+    <div class="to-nav-item to-nav-item-active">
+        <div class="to-nav-item-icon">🚨</div>Reports
+    </div>
+    <div class="to-nav-item" onclick="toGo('admin-settings')">
+        <div class="to-nav-item-icon">⚙️</div>Settings
+    </div>
+</div>
+
+<script>
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+const supabaseClient = window.supabase;
+const box = document.getElementById("reports");
+let reports = [];
+
+/* LOAD REPORTS FROM SUPABASE
+   assumes table: reports(id, title, message, email, date, timestamp)
+*/
+async function loadReports() {
+    const { data, error } = await supabaseClient
+        .from("reports")
+        .select("id, title, message, email, date, timestamp")
+        .order("timestamp", { ascending: false });
+
+    if (error) {
+        console.error(error);
+        box.innerHTML = `<div class="to-list-empty">Error loading reports.</div>`;
+        return;
+    }
+
+    reports = data || [];
+    renderReports();
+}
+
+/* REALTIME */
+function setupRealtime() {
+    supabaseClient
+        .channel("reports-updates")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "reports" },
+            () => loadReports()
+        )
+        .subscribe();
+}
+
+/* RENDER */
+function renderReports() {
+    if (!reports.length) {
+        box.innerHTML = `<div class="to-list-empty">No reports submitted.</div>`;
+        return;
+    }
+
+    box.innerHTML = reports.map(r => `
+        <div class="to-card">
+            <div class="to-tile-title">${r.title || "Untitled report"}</div>
+            <div class="to-tile-sub">${r.message || ""}</div>
+            <div class="to-tile-sub" style="margin-top:6px;">
+                Submitted by: ${r.email || "Unknown"} • ${r.date || ""}
+            </div>
+        </div>
+    `).join("");
+}
+
+/* NAV */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* INIT */
+loadReports();
+setupRealtime();
+</script>
+
+</body>
+</html>

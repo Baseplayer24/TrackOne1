@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>School Records — TrackOne OS (Admin)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<style>
+/* ============================================================
+   TRACKONE OS ADMIN THEME
+   ============================================================ */
+
+:root {
+    --bg: #050509;
+    --bg-elevated: #0b0b10;
+    --bg-soft: #111119;
+    --accent: #ff1a1a;
+    --accent-soft: #ff1a1a22;
+    --accent-strong: #ff1a1acc;
+    --text-main: #ffffff;
+    --text-subtle: #a0a0b5;
+    --border: #20202a;
+    --radius: 16px;
+    --shadow: 0 0 26px rgba(0,0,0,0.6);
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text-main);
+    font-family: var(--font);
+}
+
+/* HEADER */
+.to-header {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #050509, #0a0a12);
+    display: flex;
+    align-items: center;
+}
+
+.to-header-title {
+    font-size: 22px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+.to-header-title span {
+    color: var(--accent);
+}
+
+.to-header-sub {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--text-subtle);
+}
+
+/* PAGE */
+.to-page {
+    padding: 20px;
+    max-width: 700px;
+    margin: 0 auto;
+}
+
+/* CARD */
+.to-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+}
+
+/* INPUTS */
+.to-field-label {
+    font-size: 13px;
+    color: var(--text-subtle);
+    margin-top: 12px;
+    display: block;
+}
+
+.to-input {
+    width: 100%;
+    padding: 12px;
+    margin-top: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-main);
+    font-size: 15px;
+    outline: none;
+}
+.to-input:focus {
+    border-color: var(--accent);
+}
+
+/* BUTTONS */
+.to-btn {
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    margin-top: 14px;
+    transition: 0.2s;
+    width: 100%;
+}
+
+.to-btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent-strong);
+    box-shadow: 0 0 18px var(--accent-soft);
+}
+.to-btn-primary:hover {
+    box-shadow: 0 0 26px var(--accent-soft);
+}
+
+.to-btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-subtle);
+}
+.to-btn-ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* RECORD LIST */
+.to-tile-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.to-tile-title {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.to-tile-sub {
+    font-size: 13px;
+    color: var(--text-subtle);
+    margin-top: 4px;
+}
+
+/* EMPTY STATE */
+.to-list-empty {
+    text-align: center;
+    color: var(--text-subtle);
+    padding: 20px;
+}
+
+/* BOTTOM NAV */
+.to-bottom-nav {
+    height: 64px;
+    border-top: 1px solid var(--border);
+    background: #050509f0;
+    backdrop-filter: blur(16px);
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+}
+
+.to-nav-item {
+    flex: 1;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-subtle);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    cursor: pointer;
+}
+.to-nav-item-active {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.to-nav-item-icon {
+    font-size: 18px;
+    margin-bottom: 2px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">School <span>Records</span></div>
+    <div class="to-header-sub">Add, edit, and manage top marks</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+
+    <!-- ADD RECORD -->
+    <div class="to-card">
+        <div class="to-tile-title">Add Record</div>
+
+        <label class="to-field-label">Event</label>
+        <input id="rec-event" class="to-input" placeholder="100m, 200m, 4x100, LJ, etc.">
+
+        <label class="to-field-label">Athlete Name</label>
+        <input id="rec-name" class="to-input" placeholder="Athlete name">
+
+        <label class="to-field-label">Mark / Time</label>
+        <input id="rec-mark" class="to-input" placeholder="10.72, 4:18.23, 22-3, etc.">
+
+        <label class="to-field-label">Year</label>
+        <input id="rec-year" class="to-input" placeholder="2024">
+
+        <button class="to-btn to-btn-primary" onclick="addRecord()">Save Record</button>
+    </div>
+
+    <h3 style="margin:18px 4px 8px; font-size:18px;">Current Records</h3>
+    <div id="records-list"></div>
+
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')">
+        <div class="to-nav-item-icon">🏠</div>Home
+    </div>
+    <div class="to-nav-item" onclick="toGo('admin-roster')">
+        <div class="to-nav-item-icon">👥</div>Roster
+    </div>
+    <div class="to-nav-item" onclick="toGo('admin-schedule')">
+        <div class="to-nav-item-icon">📅</div>Schedule
+    </div>
+    <div class="to-nav-item to-nav-item-active">
+        <div class="to-nav-item-icon">📊</div>Records
+    </div>
+</div>
+
+<script>
+/* ============================================================
+   ROLE GATE
+   ============================================================ */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+const supabaseClient = window.supabase;
+let records = [];
+const box = document.getElementById("records-list");
+
+/* ============================================================
+   LOAD RECORDS FROM SUPABASE
+   (records table: id, event, athlete, mark, date)
+   ============================================================ */
+async function loadRecords() {
+    const { data, error } = await supabaseClient
+        .from("records")
+        .select("id, event, athlete, mark, date")
+        .order("event", { ascending: true });
+
+    if (error) {
+        console.error(error);
+        box.innerHTML = `<div class="to-list-empty">Error loading records.</div>`;
+        return;
+    }
+
+    records = data || [];
+    renderRecords();
+}
+
+/* ============================================================
+   REALTIME
+   ============================================================ */
+function setupRealtime() {
+    supabaseClient
+        .channel("records-updates")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "records" },
+            () => loadRecords()
+        )
+        .subscribe();
+}
+
+/* ============================================================
+   ADD RECORD
+   ============================================================ */
+async function addRecord() {
+    const event = document.getElementById("rec-event").value.trim();
+    const name = document.getElementById("rec-name").value.trim();
+    const mark = document.getElementById("rec-mark").value.trim();
+    const year = document.getElementById("rec-year").value.trim();
+
+    if (!event || !name || !mark || !year) {
+        alert("Fill all fields.");
+        return;
+    }
+
+    const { error } = await supabaseClient
+        .from("records")
+        .insert({
+            event,
+            athlete: name,
+            mark,
+            date: year
+        });
+
+    if (error) {
+        console.error(error);
+        alert("Could not save record.");
+        return;
+    }
+
+    document.getElementById("rec-event").value = "";
+    document.getElementById("rec-name").value = "";
+    document.getElementById("rec-mark").value = "";
+    document.getElementById("rec-year").value = "";
+}
+
+/* ============================================================
+   DELETE RECORD
+   ============================================================ */
+async function deleteRecord(id) {
+    if (!confirm("Delete this record?")) return;
+
+    const { error } = await supabaseClient
+        .from("records")
+        .delete()
+        .eq("id", id);
+
+    if (error) {
+        console.error(error);
+        alert("Could not delete record.");
+    }
+}
+
+/* ============================================================
+   RENDER RECORDS
+   ============================================================ */
+function renderRecords() {
+    if (!records.length) {
+        box.innerHTML = `<div class="to-list-empty">No records entered yet.</div>`;
+        return;
+    }
+
+    box.innerHTML = records.map(r => `
+        <div class="to-card">
+            <div class="to-tile-header">
+                <div>
+                    <div class="to-tile-title">${r.event}</div>
+                    <div class="to-tile-sub">${r.athlete} — ${r.mark}</div>
+                    <div class="to-tile-sub" style="margin-top:4px;">${r.date}</div>
+                </div>
+                <button class="to-btn to-btn-ghost" onclick="deleteRecord('${r.id}')">Delete</button>
+            </div>
+        </div>
+    `).join("");
+}
+
+/* INIT */
+loadRecords();
+setupRealtime();
+
+/* NAVIGATION */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+</script>
+
+</body>
+</html>

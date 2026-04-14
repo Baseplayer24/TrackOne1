@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Athlete PR Tracker — TrackOne</title>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Inter',sans-serif; }
+
+    body {
+        margin: 0;
+        background: radial-gradient(circle at top, #111, #000 60%);
+        color: #fff;
+        padding-bottom: 90px;
+    }
+
+    h1 {
+        text-align: center;
+        margin-top: 25px;
+        font-size: 26px;
+        font-weight: 700;
+    }
+
+    .sub {
+        text-align: center;
+        font-size: 13px;
+        color: #888;
+        margin-top: 4px;
+    }
+
+    .form {
+        margin: 20px 18px 10px 18px;
+        background: #0a0a0a;
+        border: 1.5px solid #ff1a1a55;
+        border-radius: 14px;
+        padding: 14px;
+        box-shadow: 0 0 12px #ff1a1a22;
+    }
+
+    .form-row {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+
+    input {
+        flex: 1;
+        padding: 10px;
+        border-radius: 10px;
+        border: none;
+        background: #111;
+        color: #fff;
+        font-size: 14px;
+    }
+
+    button {
+        width: 100%;
+        padding: 10px;
+        border-radius: 10px;
+        border: none;
+        background: #ff1a1a;
+        color: #fff;
+        font-size: 14px;
+        cursor: pointer;
+    }
+
+    .pr-card {
+        background: #0a0a0a;
+        border: 1.5px solid #ff1a1a55;
+        padding: 18px;
+        margin: 10px 18px;
+        border-radius: 14px;
+        box-shadow: 0 0 12px #ff1a1a22;
+    }
+
+    .event {
+        font-size: 16px;
+        font-weight: 600;
+        color: #ff1a1a;
+        margin-bottom: 4px;
+    }
+
+    .time {
+        font-size: 14px;
+        color: #ccc;
+    }
+
+    .tag-row {
+        margin-top: 6px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .tag {
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        border: 1px solid #444;
+        color: #ccc;
+    }
+
+    .tag.pr {
+        border-color: #ff1a1a;
+        color: #ff9a9a;
+    }
+
+    .empty {
+        text-align: center;
+        margin-top: 20px;
+        color: #777;
+        font-size: 14px;
+    }
+
+    .bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 75px;
+        background: #0a0a0a;
+        border-top: 1px solid #222;
+        display: flex;
+        justify-content: space-around;
+        align-items: center;
+    }
+
+    .nav-item {
+        text-align: center;
+        flex: 1;
+        color: #777;
+        font-size: 12px;
+        cursor:pointer;
+    }
+
+    .nav-item.active {
+        color: #ff1a1a;
+        text-shadow: 0 0 8px #ff1a1a;
+    }
+
+    .nav-icon {
+        font-size: 22px;
+        margin-bottom: 4px;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>PR Tracker</h1>
+<div class="sub">Track your best marks and goals</div>
+
+<div class="form">
+    <div class="form-row">
+        <input id="eventInput" placeholder="Event (e.g. 100m Dash)">
+    </div>
+    <div class="form-row">
+        <input id="markInput" placeholder="Mark / Time (e.g. 11.92)">
+    </div>
+    <div class="form-row">
+        <input id="noteInput" placeholder="Note (optional, e.g. Workout / Time Trial)">
+    </div>
+    <button onclick="addPR()">Add Practice PR</button>
+</div>
+
+<div id="prList"></div>
+<div id="emptyState" class="empty" style="display:none;">No PRs yet. Add your first one above.</div>
+
+<div class="bottom-nav">
+    <div class="nav-item" onclick="go('athlete-home')">
+        <div class="nav-icon">🏠</div> Home
+    </div>
+    <div class="nav-item active" onclick="go('pr-tracker')">
+        <div class="nav-icon">📊</div> PRs
+    </div>
+    <div class="nav-item" onclick="go('results')">
+        <div class="nav-icon">🏅</div> Results
+    </div>
+    <div class="nav-item" onclick="go('schedule')">
+        <div class="nav-icon">📅</div> Schedule
+    </div>
+    <div class="nav-item" onclick="go('profile')">
+        <div class="nav-icon">👤</div> Profile
+    </div>
+</div>
+
+<script type="module">
+const supabaseClient = window.supabase;
+const email = localStorage.getItem("trackone-email");
+
+let userId = null;
+
+/* GET USER UUID */
+async function loadUserId() {
+    const { data } = await supabaseClient
+        .from("users")
+        .select("id")
+        .eq("email", email)
+        .single();
+
+    userId = data?.id || null;
+}
+
+/* LOAD PRs */
+async function loadPRs() {
+    const { data } = await supabaseClient
+        .from("prs")
+        .select("*")
+        .eq("user_email", email)
+        .order("created_at", { ascending: false });
+
+    renderPRs(data || []);
+}
+
+/* RENDER PR LIST */
+function renderPRs(list) {
+    const container = document.getElementById("prList");
+    const empty = document.getElementById("emptyState");
+
+    container.innerHTML = "";
+    if (!list.length) {
+        empty.style.display = "block";
+        return;
+    }
+    empty.style.display = "none";
+
+    list.forEach(pr => {
+        const div = document.createElement("div");
+        div.className = "pr-card";
+        div.innerHTML = `
+            <div class="event">${pr.event}</div>
+            <div class="time">${pr.mark}</div>
+            <div class="tag-row">
+                <div class="tag pr">Practice PR</div>
+                ${pr.note ? `<div class="tag">${pr.note}</div>` : ""}
+            </div>
+        `;
+        container.appendChild(div);
+    });
+}
+
+/* ADD PR */
+window.addPR = async function() {
+    const event = document.getElementById("eventInput").value.trim();
+    const mark = document.getElementById("markInput").value.trim();
+    const note = document.getElementById("noteInput").value.trim();
+
+    if (!event || !mark) {
+        alert("Please enter both event and mark.");
+        return;
+    }
+
+    await supabaseClient.from("prs").insert({
+        user_email: email,
+        event,
+        mark,
+        note,
+        date: new Date().toISOString().slice(0,10)
+    });
+
+    document.getElementById("eventInput").value = "";
+    document.getElementById("markInput").value = "";
+    document.getElementById("noteInput").value = "";
+
+    loadPRs();
+};
+
+/* NAV */
+window.go = function(page) {
+    window.location.href = page + ".html";
+};
+
+/* INIT */
+(async function init() {
+    await loadUserId();
+    await loadPRs();
+})();
+</script>
+
+</body>
+</html>

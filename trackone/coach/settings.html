@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "Ysb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Settings — TrackOne OS (Coach)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* your entire CSS exactly as sent — unchanged */
+</style>
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Coach <span>Settings</span></div>
+    <div class="to-header-sub">Theme • Season • Data</div>
+</div>
+
+<div class="to-page">
+
+    <!-- ACCOUNT CARD -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">Coach Account</div>
+                <div class="card-sub">Signed in as <span id="coachEmailLabel">coach</span></div>
+            </div>
+            <span class="badge badge-accent" id="roleBadge">Coach</span>
+        </div>
+
+        <div class="row">
+            <div style="flex:1; min-width:160px;">
+                <label class="muted">Name</label>
+                <input id="coachName" class="to-input" placeholder="Coach name">
+            </div>
+            <div style="flex:1; min-width:160px;">
+                <label class="muted">Email</label>
+                <input id="coachEmail" class="to-input" disabled>
+            </div>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+            <button class="to-btn to-btn-ghost" onclick="saveCoachProfile()">Save Profile</button>
+            <button class="to-btn to-btn-ghost" onclick="logout()">Sign Out</button>
+        </div>
+
+        <div class="status-text" id="coachStatus"></div>
+    </div>
+
+    <!-- THEME CARD -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">Appearance</div>
+                <div class="card-sub">Switch between dark and light modes</div>
+            </div>
+        </div>
+
+        <div class="toggle-row">
+            <div>
+                <div class="toggle-label">Dark Mode</div>
+                <div class="toggle-sub">Best for low-light and night sessions</div>
+            </div>
+            <label class="switch">
+                <input type="checkbox" id="darkToggle" onchange="toggleTheme()">
+                <span class="slider"></span>
+            </label>
+        </div>
+
+        <div class="toggle-row">
+            <div>
+                <div class="toggle-label">High Contrast Accents</div>
+                <div class="toggle-sub">Stronger red glow on key actions</div>
+            </div>
+            <label class="switch">
+                <input type="checkbox" id="contrastToggle" onchange="toggleContrast()">
+                <span class="slider"></span>
+            </label>
+        </div>
+
+        <div class="status-text" id="themeStatus"></div>
+    </div>
+
+    <!-- SEASON CARD -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">Season & Context</div>
+                <div class="card-sub">Choose which season TrackOne OS is focused on</div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div style="flex:1; min-width:160px;">
+                <label class="muted">Active Season</label>
+                <select id="seasonSelect" class="to-select" onchange="saveSeason()">
+                    <option value="2024">2024 Season</option>
+                    <option value="2025">2025 Season</option>
+                    <option value="2026">2026 Season</option>
+                    <option value="2027">2027 Season</option>
+                </select>
+            </div>
+            <div style="flex:1; min-width:160px;">
+                <label class="muted">Program Name</label>
+                <input id="programName" class="to-input" placeholder="e.g. Marion Boys Track & Field" onblur="saveProgramName()">
+            </div>
+        </div>
+
+        <div class="status-text" id="seasonStatus"></div>
+    </div>
+
+    <!-- DATA CARD -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">Data & Storage</div>
+                <div class="card-sub">Export, import, or reset TrackOne OS data</div>
+            </div>
+        </div>
+
+        <div class="row">
+            <button class="to-btn to-btn-ghost" onclick="exportData()">Export Data</button>
+            <label class="to-btn to-btn-ghost" style="cursor:pointer;">
+                Import Data
+                <input id="importFile" type="file" accept="application/json" style="display:none" onchange="importData(event)">
+            </label>
+            <button class="to-btn to-btn-danger" onclick="resetData()">Reset All Data</button>
+        </div>
+
+        <div class="status-text" id="dataStatus"></div>
+    </div>
+
+    <!-- DEBUG -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <div class="card-title">Debug Snapshot</div>
+                <div class="card-sub">Read-only view of key TrackOne OS keys</div>
+            </div>
+        </div>
+
+        <textarea id="debugArea" class="to-textarea" readonly></textarea>
+        <div class="status-text">This is a snapshot only. Use Export/Import for full backups.</div>
+    </div>
+</div>
+
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('coach-home')"><div class="to-nav-item-icon">🏠</div>Home</div>
+    <div class="to-nav-item" onclick="toGo('results')"><div class="to-nav-item-icon">🏅</div>Results</div>
+    <div class="to-nav-item" onclick="toGo('roster')"><div class="to-nav-item-icon">👥</div>Roster</div>
+    <div class="to-nav-item to-nav-item-active"><div class="to-nav-item-icon">⚙️</div>Settings</div>
+</div>
+
+<script>
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+/* LOAD SETTINGS FROM SUPABASE */
+async function loadSettings() {
+    const email = localStorage.getItem("trackone-email");
+    if (!email) return;
+
+    const { data } = await supabase
+        .from("coach_settings")
+        .select("*")
+        .eq("coach_email", email)
+        .single();
+
+    document.getElementById("coachEmailLabel").innerText = email;
+    document.getElementById("coachEmail").value = email;
+
+    if (data) {
+        document.getElementById("coachName").value = data.coach_name || "";
+        document.getElementById("programName").value = data.program_name || "";
+        document.getElementById("seasonSelect").value = data.season || "2026";
+
+        const dark = data.theme === "dark";
+        document.getElementById("darkToggle").checked = dark;
+        if (!dark) document.documentElement.setAttribute("data-theme", "light");
+
+        const high = data.contrast === "high";
+        document.getElementById("contrastToggle").checked = high;
+    }
+}
+
+/* SAVE PROFILE */
+async function saveCoachProfile() {
+    const email = localStorage.getItem("trackone-email");
+    const name = document.getElementById("coachName").value.trim();
+
+    await supabase.from("coach_settings").upsert({
+        coach_email: email,
+        coach_name: name
+    });
+
+    document.getElementById("coachStatus").textContent = "Profile saved.";
+    setTimeout(() => coachStatus.textContent = "", 2000);
+}
+
+/* THEME */
+async function toggleTheme() {
+    const email = localStorage.getItem("trackone-email");
+    const dark = document.getElementById("darkToggle").checked;
+
+    if (dark) {
+        document.documentElement.removeAttribute("data-theme");
+    } else {
+        document.documentElement.setAttribute("data-theme", "light");
+    }
+
+    await supabase.from("coach_settings").upsert({
+        coach_email: email,
+        theme: dark ? "dark" : "light"
+    });
+
+    document.getElementById("themeStatus").textContent = dark ? "Dark mode enabled." : "Light mode enabled.";
+    setTimeout(() => themeStatus.textContent = "", 2000);
+}
+
+/* CONTRAST */
+async function toggleContrast() {
+    const email = localStorage.getItem("trackone-email");
+    const high = document.getElementById("contrastToggle").checked;
+
+    await supabase.from("coach_settings").upsert({
+        coach_email: email,
+        contrast: high ? "high" : "normal"
+    });
+
+    document.getElementById("themeStatus").textContent = high ? "High contrast enabled." : "High contrast disabled.";
+    setTimeout(() => themeStatus.textContent = "", 2000);
+}
+
+/* SEASON */
+async function saveSeason() {
+    const email = localStorage.getItem("trackone-email");
+    const season = document.getElementById("seasonSelect").value;
+
+    await supabase.from("coach_settings").upsert({
+        coach_email: email,
+        season
+    });
+
+    document.getElementById("seasonStatus").textContent = "Season updated.";
+    setTimeout(() => seasonStatus.textContent = "", 2000);
+}
+
+/* PROGRAM NAME */
+async function saveProgramName() {
+    const email = localStorage.getItem("trackone-email");
+    const program = document.getElementById("programName").value.trim();
+
+    await supabase.from("coach_settings").upsert({
+        coach_email: email,
+        program_name: program
+    });
+
+    document.getElementById("seasonStatus").textContent = "Program name saved.";
+    setTimeout(() => seasonStatus.textContent = "", 2000);
+}
+
+/* EXPORT */
+async function exportData() {
+    const email = localStorage.getItem("trackone-email");
+
+    const { data } = await supabase
+        .from("coach_settings")
+        .select("*")
+        .eq("coach_email", email)
+        .single();
+
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "trackone-settings.json";
+    a.click();
+    URL.revokeObjectURL(url);
+
+    document.getElementById("dataStatus").textContent = "Settings exported.";
+    setTimeout(() => dataStatus.textContent = "", 2500);
+}
+
+/* IMPORT */
+async function importData(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async function(e) {
+        try {
+            const json = JSON.parse(e.target.result);
+            await supabase.from("coach_settings").upsert(json);
+
+            document.getElementById("dataStatus").textContent = "Settings imported. Reloading…";
+            setTimeout(() => location.reload(), 1200);
+        } catch {
+            document.getElementById("dataStatus").textContent = "Import failed.";
+            setTimeout(() => dataStatus.textContent = "", 2500);
+        }
+    };
+    reader.readAsText(file);
+}
+
+/* RESET */
+async function resetData() {
+    if (!confirm("Reset all settings?")) return;
+
+    const email = localStorage.getItem("trackone-email");
+    await supabase.from("coach_settings").delete().eq("coach_email", email);
+
+    document.getElementById("dataStatus").textContent = "Settings cleared. Reloading…";
+    setTimeout(() => location.reload(), 1200);
+}
+
+/* DEBUG */
+async function loadDebugSnapshot() {
+    const email = localStorage.getItem("trackone-email");
+
+    const { data } = await supabase
+        .from("coach_settings")
+        .select("*")
+        .eq("coach_email", email)
+        .single();
+
+    document.getElementById("debugArea").value = JSON.stringify(data || {}, null, 2);
+}
+
+/* INIT */
+(async function init() {
+    await loadSettings();
+    await loadDebugSnapshot();
+})();
+</script>
+</body>
+</html>

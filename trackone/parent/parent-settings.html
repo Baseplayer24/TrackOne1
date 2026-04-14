@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Parent Settings — TrackOne</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+
+body {
+    background: #000;
+    color: #fff;
+    padding-bottom: 120px;
+}
+
+.header {
+    text-align: center;
+    padding: 30px 0 10px 0;
+}
+
+.header h1 {
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.header span {
+    color: #ff1a1a;
+}
+
+.section {
+    background: #0a0a0a;
+    border: 1.5px solid #ff1a1a55;
+    border-radius: 16px;
+    padding: 20px;
+    margin: 16px 20px;
+    box-shadow: 0 0 12px #ff1a1a22;
+}
+
+.label {
+    font-size: 14px;
+    color: #aaa;
+    margin-bottom: 6px;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    background: #111;
+    color: #fff;
+    font-size: 15px;
+    margin-bottom: 14px;
+}
+
+.btn {
+    width: 100%;
+    padding: 14px;
+    background: #ff1a1a;
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 17px;
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+.logout {
+    background: #ff4444;
+    margin-top: 20px;
+}
+
+.back {
+    text-align: center;
+    margin-top: 30px;
+    color: #ff1a1a;
+    cursor: pointer;
+    font-size: 16px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <h1>Parent <span>Settings</span></h1>
+</div>
+
+<div class="section">
+    <div class="label">Name</div>
+    <input id="name" type="text">
+
+    <div class="label">Email</div>
+    <input id="email" type="text" disabled>
+
+    <button class="btn" onclick="saveSettings()">Save Changes</button>
+    <button class="btn logout" onclick="logout()">Logout</button>
+</div>
+
+<div class="back" onclick="goBack()">← Back to Dashboard</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "parent") {
+    window.location.href = "../index.html";
+}
+
+function goBack() {
+    window.location.href = "parent-home.html";
+}
+
+let parentUser = null;
+
+async function loadParent() {
+    const email = localStorage.getItem("trackone-email");
+    if (!email) return;
+
+    const { data: parent } = await supabase
+        .from("users")
+        .select("*")
+        .eq("email", email)
+        .single();
+
+    parentUser = parent;
+
+    if (parentUser) {
+        document.getElementById("name").value = parentUser.name || "";
+        document.getElementById("email").value = parentUser.email;
+    }
+}
+
+async function saveSettings() {
+    if (!parentUser) return;
+
+    const newName = document.getElementById("name").value.trim();
+
+    await supabase
+        .from("users")
+        .update({ name: newName })
+        .eq("id", parentUser.id);
+
+    alert("Settings saved!");
+}
+
+function logout() {
+    localStorage.removeItem("trackone-role");
+    localStorage.removeItem("trackone-email");
+    window.location.href = "../index.html";
+}
+
+loadParent();
+</script>
+
+</body>
+</html>

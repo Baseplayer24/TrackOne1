@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE IMPORT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* LOAD RESULTS */
+window.listenForResults = async function (callback) {
+    const { data, error } = await supabase
+        .from("results")
+        .select("id, email, athlete, event, mark, meet, date")
+        .order("date", { ascending: false });
+
+    if (error) {
+        console.error("listenForResults error:", error);
+        callback({});
+        return;
+    }
+
+    const map = {};
+    (data || []).forEach(r => {
+        map[r.id] = r;
+    });
+
+    callback(map);
+};
+
+/* LOAD ROSTER */
+window.listenForRoster = async function (callback) {
+    const { data, error } = await supabase
+        .from("users")
+        .select("name, email, role");
+
+    if (error) {
+        console.error("listenForRoster error:", error);
+        callback([]);
+        return;
+    }
+
+    const athletes = (data || []).filter(u => u.role === "athlete");
+    callback(athletes);
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Results — TrackOne OS (Coach)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* === YOUR THEME EXACTLY AS SENT (unchanged) === */
+
+:root {
+    --bg:#050509; --bg-elevated:#0b0b10; --bg-elevated-soft:#111119;
+    --accent:#ff1a1a; --accent-soft:#ff1a1a22; --accent-strong:#ff1a1acc;
+    --text-main:#fff; --text-subtle:#a0a0b5;
+    --border-subtle:#20202a; --border-strong:#ff1a1a55;
+    --shadow-soft:0 0 18px rgba(0,0,0,0.6);
+    --shadow-strong:0 0 32px rgba(0,0,0,0.9);
+    --radius-lg:18px; --radius-md:12px; --radius-sm:8px;
+    --nav-height:64px; --header-height:82px;
+    --transition-fast:0.16s ease-out; --transition-med:0.22s ease-out;
+    --font-main:system-ui,-apple-system,BlinkMacSystemFont,"Inter",sans-serif;
+}
+
+[data-theme="light"] {
+    --bg:#f5f5f9; --bg-elevated:#fff; --bg-elevated-soft:#f0f0f7;
+    --accent:#e02020; --accent-soft:#e0202018; --accent-strong:#e02020dd;
+    --text-main:#050509; --text-subtle:#55556a;
+    --border-subtle:#d0d0e0; --border-strong:#e0202066;
+    --shadow-soft:0 0 14px rgba(0,0,0,0.08);
+    --shadow-strong:0 0 26px rgba(0,0,0,0.16);
+}
+
+* { box-sizing:border-box; }
+html,body { margin:0; padding:0; background:var(--bg); color:var(--text-main); font-family:var(--font-main); }
+body { min-height:100vh; display:flex; flex-direction:column; }
+
+.to-header {
+    height:var(--header-height); padding:14px 18px;
+    display:flex; align-items:center; gap:14px;
+    border-bottom:1px solid var(--border-subtle);
+    background:linear-gradient(90deg,#050509,#08080f);
+    position:sticky; top:0; z-index:20;
+}
+.to-header-title { font-size:20px; font-weight:800; text-transform:uppercase; }
+.to-header-title span { color:var(--accent); }
+.to-header-sub { margin-left:auto; font-size:13px; color:var(--text-subtle); }
+
+.to-page { flex:1; padding:16px 16px 90px; max-width:960px; margin:0 auto; }
+
+.to-input {
+    width:100%; padding:12px 14px; border-radius:12px;
+    border:1px solid var(--border-subtle); background:var(--bg-elevated-soft);
+    color:var(--text-main); font-size:15px;
+}
+.to-input:focus { border-color:var(--accent); }
+
+.to-btn { padding:10px 16px; border-radius:12px; cursor:pointer; }
+.to-btn-primary {
+    background:var(--accent); color:#fff; border:1px solid var(--accent-strong);
+    box-shadow:0 0 18px var(--accent-soft);
+}
+.to-btn-ghost {
+    background:transparent; color:var(--text-subtle); border:1px solid var(--border-subtle);
+}
+.to-btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+
+.filter-row, .sort-row {
+    display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap;
+}
+
+.result-card {
+    padding:14px; border-radius:14px; background:var(--bg-elevated);
+    border:1px solid var(--border-subtle); margin-bottom:10px;
+    box-shadow:var(--shadow-soft);
+}
+.result-card:hover {
+    border-color:var(--accent); transform:translateY(-2px);
+    box-shadow:var(--shadow-strong);
+}
+
+.result-title { font-weight:700; font-size:16px; }
+.result-sub { font-size:13px; color:var(--text-subtle); margin-top:6px; }
+
+.pr-badge {
+    display:inline-block; padding:4px 8px; background:var(--accent);
+    color:#fff; border-radius:8px; font-size:11px; margin-left:8px;
+}
+
+.group-header {
+    font-size:15px; font-weight:700; margin:20px 0 10px; color:var(--accent);
+}
+
+.to-bottom-nav {
+    height:var(--nav-height); border-top:1px solid var(--border-subtle);
+    background:#050509f0; backdrop-filter:blur(16px);
+    display:flex; position:sticky; bottom:0;
+}
+.to-nav-item { flex:1; text-align:center; font-size:11px; color:var(--text-subtle); cursor:pointer; }
+.to-nav-item-active { color:var(--accent); font-weight:600; }
+
+.to-list-empty { text-align:center; color:var(--text-subtle); padding:18px 4px; }
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Meet <span>Results</span></div>
+    <div class="to-header-sub">Filtering • Sorting • PR Tracking</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+
+    <div class="filter-row">
+        <input id="search" class="to-input" placeholder="Search athlete, event, meet..." oninput="renderResults()">
+        <button class="to-btn to-btn-primary" onclick="toGo('add-results')">Add Result</button>
+    </div>
+
+    <div class="sort-row">
+        <button class="to-btn to-btn-ghost" onclick="setSort('date')">Sort by Date</button>
+        <button class="to-btn to-btn-ghost" onclick="setSort('event')">Sort by Event</button>
+        <button class="to-btn to-btn-ghost" onclick="setSort('athlete')">Sort by Athlete</button>
+    </div>
+
+    <div id="resultsList"></div>
+</div>
+
+<!-- NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('coach-home')">🏠 Home</div>
+    <div class="to-nav-item to-nav-item-active">🏅 Results</div>
+    <div class="to-nav-item" onclick="toGo('records')">📊 Records</div>
+    <div class="to-nav-item" onclick="toGo('settings')">⚙️ Settings</div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+function toGo(page) { window.location.href = page + ".html"; }
+
+let results = [];
+let roster = [];
+let sortMode = "date";
+
+/* LOAD RESULTS */
+listenForResults(data => {
+    results = Object.values(data || {});
+    renderResults();
+});
+
+/* LOAD ROSTER */
+listenForRoster(list => {
+    roster = list;
+    renderResults();
+});
+
+/* SORTING */
+function setSort(mode) {
+    sortMode = mode;
+    renderResults();
+}
+
+/* PR CHECK */
+function isPR(email, event, mark) {
+    const athleteResults = results.filter(r => r.email === email && r.event === event);
+    if (!athleteResults.length) return false;
+
+    const best = athleteResults.reduce((a, b) =>
+        parseFloat(a.mark) < parseFloat(b.mark) ? a : b
+    );
+
+    return best.mark === mark;
+}
+
+/* RENDER RESULTS */
+function renderResults() {
+    const box = document.getElementById("resultsList");
+    const q = document.getElementById("search").value.toLowerCase();
+
+    let data = [...results];
+
+    if (q) {
+        data = data.filter(r =>
+            (r.athlete || "").toLowerCase().includes(q) ||
+            (r.event || "").toLowerCase().includes(q) ||
+            (r.meet || "").toLowerCase().includes(q)
+        );
+    }
+
+    if (sortMode === "date") data.sort((a,b)=>new Date(b.date)-new Date(a.date));
+    if (sortMode === "event") data.sort((a,b)=>a.event.localeCompare(b.event));
+    if (sortMode === "athlete") data.sort((a,b)=>a.athlete.localeCompare(b.athlete));
+
+    if (!data.length) {
+        box.innerHTML = `<div class="to-list-empty">No results${q ? " match your search" : ""}</div>`;
+        return;
+    }
+
+    let html = "";
+    let currentMeet = "";
+
+    data.forEach(r => {
+        if (r.meet !== currentMeet) {
+            currentMeet = r.meet;
+            html += `<div class="group-header">${currentMeet}</div>`;
+        }
+
+        const pr = isPR(r.email, r.event, r.mark);
+
+        html += `
+            <div class="result-card">
+                <div class="result-title">
+                    ${r.athlete} • ${r.event}
+                    ${pr ? `<span class="pr-badge">PR</span>` : ""}
+                </div>
+                <div class="result-sub">${r.mark} • ${r.date}</div>
+            </div>
+        `;
+    });
+
+    box.innerHTML = html;
+}
+
+renderResults();
+</script>
+
+</body>
+</html>

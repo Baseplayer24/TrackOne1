@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<title>Pending Approval — TrackOne</title>
+
+<style>
+    body { 
+        background:#000; 
+        color:#fff; 
+        text-align:center; 
+        padding-top:120px; 
+        font-family:'Inter'; 
+    }
+    h1 { 
+        font-size:28px; 
+        font-weight:700;
+    }
+    span { 
+        color:#ff1a1a; 
+        text-shadow:0 0 8px rgba(255,26,26,0.6);
+    }
+    p { 
+        margin-top:10px; 
+        color:#aaa; 
+        font-size:15px;
+        line-height:1.5;
+    }
+</style>
+
+<!-- SUPABASE CHECK -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "YOUR-ANON-KEY-HERE"
+);
+
+const email = localStorage.getItem("trackone-email");
+
+// If no email stored, force login
+if (!email) {
+    window.location.href = "login.html";
+}
+
+// Poll Supabase every 3 seconds to see if admin approved the coach
+async function checkStatus() {
+    const { data: user } = await supabase
+        .from("users")
+        .select("role")
+        .eq("email", email)
+        .single();
+
+    if (!user) return;
+
+    if (user.role === "coach") {
+        localStorage.setItem("trackone-role", "coach");
+        window.location.href = "coach/coach-home.html";
+    }
+
+    if (user.role !== "pending-coach") {
+        // If admin changed role to something else, send to onboarding
+        window.location.href = "ai-onboarding.html";
+    }
+}
+
+setInterval(checkStatus, 3000);
+</script>
+
+</head>
+<body>
+
+<h1>Coach Access <span>Pending</span></h1>
+<p>Your request has been sent to the admin.<br>You'll be notified once approved.</p>
+
+</body>
+</html>

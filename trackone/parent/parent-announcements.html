@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CHAT WIRING -->
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* LISTEN FOR USERS (PARENTS + COACHES + ADMINS + ATHLETES) */
+window.listenForUsers = function (callback) {
+  const load = async () => {
+    const { data, error } = await supabase
+      .from("users")
+      .select("id, name, email, role");
+
+    callback(data || []);
+  };
+
+  load();
+
+  supabase
+    .channel("users_changes")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "users" },
+      load
+    )
+    .subscribe();
+};
+
+/* LISTEN FOR ALL CHATS (WITH MEMBERS AS EMAILS) */
+window.listenForChats = function (callback) {
+  const load = async () => {
+    const { data: chats, error: chatsErr } = await supabase
+      .from("chats")
+      .select("id, name, is_group, is_pinned");
+
+    const { data: members, error: memErr } = await supabase
+      .from("chat_members")
+      .select("chat_id, user_id");
+
+    const { data: users, error: usersErr } = await supabase
+      .from("users")
+      .select("id, email, name");
+
+    if (!chats || !members || !users) {
+      callback({});
+      return;
+    }
+
+    const userById = {};
+    users.forEach(u => { userById[u.id] = u; });
+
+    const list = chats.map(c => {
+      const mems = members.filter(m => m.chat_id === c.id);
+      const emails = mems
+        .map(m => userById[m.user_id]?.email)
+        .filter(Boolean);
+
+      return {
+        id: c.id,
+        name: c.name,
+        members: emails,
+        pinned: !!c.is_pinned,
+        messages: [] // no direct chat_id in chat_messages, so leave empty
+      };
+    });
+
+    const obj = {};
+    list.forEach(c => { obj[c.id] = c; });
+    callback(obj);
+  };
+
+  load();
+
+  supabase
+    .channel("chats_changes")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "chats" },
+      load
+    )
+    .subscribe();
+
+  supabase
+    .channel("chat_members_changes")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "chat_members" },
+      load
+    )
+    .subscribe();
+};
+
+/* CREATE CHAT (Supabase) */
+window.createFirebaseChat = async function (name, members, creatorEmail) {
+  const { data: users, error: usersErr } = await supabase
+    .from("users")
+    .select("id, email");
+
+  if (!users) return;
+
+  const userByEmail = {};
+  users.forEach(u => { userByEmail[u.email] = u; });
+
+  const creatorUser = userByEmail[creatorEmail] || null;
+
+  const { data: chatInsert, error: chatErr } = await supabase
+    .from("chats")
+    .insert({
+      name,
+      creator_id: creatorUser ? creatorUser.id : null,
+      is_group: members.length > 2,
+      is_pinned: false
+    })
+    .select("id")
+    .single();
+
+  if (!chatInsert) return;
+
+  const chatId = chatInsert.id;
+
+  const memberRows = members
+    .map(email => userByEmail[email])
+    .filter(Boolean)
+    .map(u => ({
+      chat_id: chatId,
+      user_id: u.id
+    }));
+
+  if (memberRows.length) {
+    await supabase.from("chat_members").insert(memberRows);
+  }
+};
+
+/* ENSURE PINNED TEAM ANNOUNCEMENTS (INCLUDES PARENTS) */
+window.ensurePinnedChatFirebase = async function (allUsers) {
+  const eligible = (allUsers || []).filter(u =>
+    ["coach", "athlete", "admin", "parent"].includes(u.role)
+  );
+
+  if (!eligible.length) return;
+
+  const { data: existing, error: exErr } = await supabase
+    .from("chats")
+    .select("id")
+    .eq("name", "Team Announcements")
+    .eq("is_pinned", true)
+    .maybeSingle();
+
+  let chatId = existing?.id || null;
+
+  if (!chatId) {
+    const { data: created, error: createErr } = await supabase
+      .from("chats")
+      .insert({
+        name: "Team Announcements",
+        creator_id: null,
+        is_group: true,
+        is_pinned: true
+      })
+      .select("id")
+      .single();
+
+    if (!created) return;
+    chatId = created.id;
+  }
+
+  await supabase
+    .from("chat_members")
+    .delete()
+    .eq("chat_id", chatId);
+
+  const memberRows = eligible.map(u => ({
+    chat_id: chatId,
+    user_id: u.id
+  }));
+
+  if (memberRows.length) {
+    await supabase.from("chat_members").insert(memberRows);
+  }
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>TrackOne — Parent Chat Hub</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+
+body {
+    background: #000;
+    color: #fff;
+    height: 100vh;
+    overflow: hidden;
+    padding-bottom: 80px;
+}
+
+/* HEADER */
+.header {
+    padding: 22px 16px 10px;
+    border-bottom: 1px solid #111;
+    background: #000;
+    box-shadow: 0 0 12px #ff1a1a33;
+}
+
+.header-title {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    text-align: center;
+}
+
+.header-title span { color: #ff1a1a; }
+
+/* SEARCH BAR */
+.search-bar {
+    margin-top: 14px;
+    display: flex;
+    justify-content: center;
+}
+
+.search-input {
+    width: 92%;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid #222;
+    background: #0a0a0a;
+    color: #fff;
+    font-size: 14px;
+}
+
+/* FILTER TABS */
+.tabs {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 14px;
+    border-bottom: 1px solid #111;
+    padding-bottom: 8px;
+}
+
+.tab {
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    color: #777;
+    border-radius: 8px;
+    transition: 0.2s;
+}
+
+.tab.active {
+    color: #ff1a1a;
+    text-shadow: 0 0 8px #ff1a1a;
+    font-weight: 600;
+}
+
+/* CHAT LIST */
+.chat-list {
+    height: calc(100vh - 200px);
+    overflow-y: auto;
+    padding: 10px 10px 90px;
+}
+
+.chat-row {
+    display: flex;
+    align-items: center;
+    padding: 12px;
+    margin: 6px 0;
+    border-radius: 14px;
+    background: #0a0a0a;
+    border: 1px solid #111;
+    cursor: pointer;
+    transition: 0.18s;
+    animation: slideUp 0.25s ease;
+}
+
+@keyframes slideUp {
+    from { transform: translateY(10px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.chat-row:hover {
+    border-color: #ff1a1a;
+    box-shadow: 0 0 14px #ff1a1a55;
+    transform: translateY(-1px);
+}
+
+.avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: #111;
+    border: 2px solid #ff1a1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    font-weight: 700;
+    color: #ff1a1a;
+    margin-right: 12px;
+}
+
+.chat-main { flex: 1; min-width: 0; }
+
+.chat-name {
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat-preview {
+    font-size: 13px;
+    color: #aaa;
+    margin-top: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.unread-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ff1a1a;
+    margin-left: 6px;
+}
+
+/* FLOATING BUTTON */
+.fab {
+    position: fixed;
+    bottom: 90px;
+    right: 18px;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: #ff1a1a;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    box-shadow: 0 0 20px #ff1a1a88;
+    cursor: pointer;
+    transition: 0.2s;
+    z-index: 20;
+}
+
+.fab:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 26px #ff1a1acc;
+}
+
+/* MODAL */
+.modal-bg {
+    position: fixed;
+    inset: 0;
+    background: #000000aa;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 30;
+}
+
+.modal {
+    width: 90%;
+    max-width: 420px;
+    background: #0a0a0a;
+    border-radius: 16px;
+    border: 1px solid #ff1a1a55;
+    padding: 20px;
+    box-shadow: 0 0 20px #ff1a1a55;
+}
+
+.modal h2 { font-size: 18px; margin-bottom: 10px; }
+
+.modal label {
+    font-size: 13px;
+    color: #bbb;
+    margin-top: 10px;
+    display: block;
+}
+
+.modal input {
+    width: 100%;
+    padding: 10px;
+    margin-top: 4px;
+    border-radius: 10px;
+    border: 1px solid #222;
+    background: #111;
+    color: #fff;
+    font-size: 14px;
+}
+
+.search-results {
+    max-height: 180px;
+    overflow-y: auto;
+    margin-top: 10px;
+    border: 1px solid #222;
+    border-radius: 10px;
+    background: #111;
+}
+
+.search-item {
+    padding: 10px;
+    border-bottom: 1px solid #222;
+    cursor: pointer;
+}
+
+.search-item:hover { background: #ff1a1a22; }
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.chip {
+    background: #ff1a1a33;
+    border: 1px solid #ff1a1a;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.chip-remove {
+    cursor: pointer;
+    color: #ff1a1a;
+    font-weight: bold;
+}
+
+.modal-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    margin-top: 14px;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.modal-btn.primary { background: #ff1a1a; color: #fff; }
+.modal-btn.secondary {
+    background: #111;
+    color: #ff1a1a;
+    border: 1px solid #ff1a1a;
+}
+
+/* BOTTOM NAV */
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 75px;
+    background: #0a0a0a;
+    border-top: 1px solid #222;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+}
+
+.nav-item {
+    text-align: center;
+    flex: 1;
+    color: #777;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.nav-item.active {
+    color: #ff1a1a;
+    text-shadow: 0 0 8px #ff1a1a;
+}
+
+.nav-icon { font-size: 22px; margin-bottom: 4px; }
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <div class="header-title">Track<span>One</span> Chat</div>
+
+    <div class="search-bar">
+        <input class="search-input" id="searchInput" placeholder="Search chats..." oninput="renderChats()">
+    </div>
+
+    <div class="tabs">
+        <div class="tab active" onclick="setFilter('all')" id="tab-all">All</div>
+        <div class="tab" onclick="setFilter('groups')" id="tab-groups">Groups</div>
+        <div class="tab" onclick="setFilter('dms')" id="tab-dms">DMs</div>
+        <div class="tab" onclick="setFilter('pinned')" id="tab-pinned">Pinned</div>
+    </div>
+</div>
+
+<div class="chat-list" id="chat-list"></div>
+
+<div class="fab" onclick="openNewChatModal()">+</div>
+
+<!-- NEW CHAT MODAL -->
+<div class="modal-bg" id="new-chat-modal">
+    <div class="modal">
+        <h2>New Chat</h2>
+
+        <label>Chat Name (optional)</label>
+        <input id="chat-name" placeholder="Team Parents, Carpool Group, etc.">
+
+        <label>Add Members</label>
+        <input id="member-search" placeholder="Type a name..." oninput="searchMembers()">
+
+        <div class="search-results" id="search-results"></div>
+
+        <div class="chips" id="selected-chips"></div>
+
+        <button class="modal-btn primary" onclick="createChat()">Create Chat</button>
+        <button class="modal-btn secondary" onclick="closeNewChatModal()">Cancel</button>
+    </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="bottom-nav">
+    <div class="nav-item" onclick="go('parent-home')">
+        <div class="nav-icon">🏠</div>
+        Home
+    </div>
+
+    <div class="nav-item" onclick="go('linked-athletes')">
+        <div class="nav-icon">👨‍👩‍👧‍👦</div>
+        Athletes
+    </div>
+
+    <div class="nav-item" onclick="go('schedule')">
+        <div class="nav-icon">📅</div>
+        Schedule
+    </div>
+
+    <div class="nav-item active" onclick="go('parent-announcements')">
+        <div class="nav-icon">💬</div>
+        Chat
+    </div>
+</div>
+
+<script>
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "parent") {
+    window.location.href = "../index.html";
+}
+
+/* NAV */
+function go(page) {
+    window.location.href = page + ".html";
+}
+
+/* GLOBAL STATE */
+let allChats = [];
+let users = [];
+let currentUser = null;
+let filterMode = "all";
+let selectedMembers = []; // array of emails
+
+/* INIT LISTENERS */
+listenForUsers(list => {
+    users = list || [];
+    const email = localStorage.getItem("trackone-email");
+    currentUser = users.find(u => u.email === email) || null;
+
+    ensurePinnedChatFirebase(users);
+    renderChats();
+});
+
+listenForChats(chatsObj => {
+    const list = Object.values(chatsObj || {});
+    allChats = list;
+    renderChats();
+});
+
+/* FILTER TABS */
+function setFilter(mode) {
+    filterMode = mode;
+
+    document.getElementById("tab-all").classList.remove("active");
+    document.getElementById("tab-groups").classList.remove("active");
+    document.getElementById("tab-dms").classList.remove("active");
+    document.getElementById("tab-pinned").classList.remove("active");
+
+    document.getElementById("tab-" + mode).classList.add("active");
+    renderChats();
+}
+
+/* RENDER CHATS */
+function renderChats() {
+    const box = document.getElementById("chat-list");
+    if (!box) return;
+
+    const q = (document.getElementById("searchInput").value || "").toLowerCase();
+    const email = localStorage.getItem("trackone-email");
+    if (!email) {
+        box.innerHTML = `<div style="padding:16px; color:#888;">No parent session found.</div>`;
+        return;
+    }
+
+    let list = allChats.filter(c => (c.members || []).includes(email));
+
+    if (filterMode === "groups") {
+        list = list.filter(c => (c.members || []).length > 2);
+    } else if (filterMode === "dms") {
+        list = list.filter(c => (c.members || []).length === 2);
+    } else if (filterMode === "pinned") {
+        list = list.filter(c => c.pinned);
+    }
+
+    if (q) {
+        list = list.filter(c => {
+            const name = (c.name || "").toLowerCase();
+            const lastMsg = ""; // no messages array from Supabase structure
+            return name.includes(q) || lastMsg.includes(q);
+        });
+    }
+
+    if (!list.length) {
+        box.innerHTML = `<div style="padding:16px; color:#888; text-align:center;">No chats found.</div>`;
+        return;
+    }
+
+    let html = "";
+    list.forEach(chat => {
+        const displayName = getChatDisplayName(chat, email);
+        const initials = getInitials(displayName);
+        const preview = "No messages yet";
+
+        html += `
+            <div class="chat-row" onclick="openChat('${chat.id}')">
+                <div class="avatar">${initials}</div>
+                <div class="chat-main">
+                    <div class="chat-name">${displayName}</div>
+                    <div class="chat-preview">${preview}</div>
+                </div>
+            </div>
+        `;
+    });
+
+    box.innerHTML = html;
+}
+
+/* CHAT DISPLAY NAME */
+function getChatDisplayName(chat, myEmail) {
+    if (chat.name === "Team Announcements") return "Team Announcements";
+
+    if (chat.name && chat.name.trim()) return chat.name;
+
+    const others = (chat.members || []).filter(m => m !== myEmail);
+    if (!others.length) return "Chat";
+
+    const names = others.map(e => {
+        const u = users.find(x => x.email === e);
+        return u ? (u.name || e) : e;
+    });
+
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return `${names[0]} & ${names[1]}`;
+    return `${names[0]} + ${names.length - 1} more`;
+}
+
+/* INITIALS */
+function getInitials(name) {
+    if (!name) return "?";
+    const parts = name.split(" ").filter(Boolean);
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
+}
+
+/* OPEN CHAT */
+function openChat(id) {
+    localStorage.setItem("trackone-chat-id", id);
+    window.location.href = "parent-chat.html";
+}
+
+/* MODAL CONTROL */
+function openNewChatModal() {
+    document.getElementById("new-chat-modal").style.display = "flex";
+    document.getElementById("member-search").value = "";
+    document.getElementById("search-results").innerHTML = "";
+    selectedMembers = [];
+    renderSelectedChips();
+}
+
+function closeNewChatModal() {
+    document.getElementById("new-chat-modal").style.display = "none";
+}
+
+/* SEARCH MEMBERS */
+function searchMembers() {
+    const q = (document.getElementById("member-search").value || "").toLowerCase();
+    const box = document.getElementById("search-results");
+    const myEmail = localStorage.getItem("trackone-email");
+
+    if (!q) {
+        box.innerHTML = "";
+        return;
+    }
+
+    const results = users.filter(u => {
+        if (!u.email || u.email === myEmail) return false;
+        const name = (u.name || "").toLowerCase();
+        const email = (u.email || "").toLowerCase();
+        return name.includes(q) || email.includes(q);
+    });
+
+    if (!results.length) {
+        box.innerHTML = `<div class="search-item" style="color:#888;">No matches</div>`;
+        return;
+    }
+
+    box.innerHTML = results.map(u => `
+        <div class="search-item" onclick="toggleMember('${u.email}')">
+            ${u.name || u.email} <span style="color:#888; font-size:12px;">(${u.role || "user"})</span>
+        </div>
+    `).join("");
+}
+
+/* TOGGLE MEMBER SELECTION */
+function toggleMember(email) {
+    if (selectedMembers.includes(email)) {
+        selectedMembers = selectedMembers.filter(e => e !== email);
+    } else {
+        selectedMembers.push(email);
+    }
+    renderSelectedChips();
+}
+
+/* RENDER SELECTED CHIPS */
+function renderSelectedChips() {
+    const box = document.getElementById("selected-chips");
+    const chips = selectedMembers.map(email => {
+        const u = users.find(x => x.email === email);
+        const label = u ? (u.name || email) : email;
+        return `
+            <div class="chip">
+                <span>${label}</span>
+                <span class="chip-remove" onclick="toggleMember('${email}')">×</span>
+            </div>
+        `;
+    });
+
+    box.innerHTML = chips.join("");
+}
+
+/* CREATE CHAT */
+async function createChat() {
+    const myEmail = localStorage.getItem("trackone-email");
+    if (!myEmail) return;
+
+    const nameInput = document.getElementById("chat-name").value.trim();
+    const members = Array.from(new Set([myEmail, ...selectedMembers]));
+
+    if (members.length < 2) {
+        alert("Add at least one other member.");
+        return;
+    }
+
+    let chatName = nameInput;
+    if (!chatName) {
+        const others = members.filter(e => e !== myEmail);
+        const names = others.map(e => {
+            const u = users.find(x => x.email === e);
+            return u ? (u.name || e) : e;
+        });
+        if (names.length === 1) chatName = names[0];
+        else if (names.length === 2) chatName = `${names[0]} & ${names[1]}`;
+        else chatName = `${names[0]} + ${names.length - 1} more`;
+    }
+
+    await createFirebaseChat(chatName, members, myEmail);
+    closeNewChatModal();
+}
+</script>
+
+</body>
+</html>

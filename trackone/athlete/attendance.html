@@ -1,0 +1,610 @@
+<!-- athlete-attendance.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- MANIFEST + SW -->
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Athlete Attendance — TrackOne</title>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; font-family:'Inter',sans-serif; }
+
+body {
+    margin: 0;
+    background: radial-gradient(circle at top, #111, #000 60%);
+    color: #fff;
+    padding-bottom: 90px;
+}
+
+h1 {
+    text-align: center;
+    margin-top: 25px;
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.sub {
+    text-align: center;
+    font-size: 13px;
+    color: #888;
+    margin-top: 4px;
+}
+
+.summary-row {
+    display: flex;
+    gap: 10px;
+    margin: 16px 18px 8px;
+}
+
+.summary-card {
+    flex: 1;
+    background: #0a0a0a;
+    border-radius: 14px;
+    border: 1px solid #222;
+    box-shadow: 0 0 12px #ff1a1a22;
+    padding: 10px 12px;
+}
+
+.summary-label {
+    font-size: 11px;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+}
+
+.summary-value {
+    margin-top: 4px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.summary-sub {
+    font-size: 11px;
+    color: #777;
+    margin-top: 2px;
+}
+
+.calendar-wrapper {
+    margin: 10px 18px 0;
+    background:#050505;
+    border-radius:16px;
+    border:1px solid #222;
+    box-shadow:0 0 14px #ff1a1a22;
+    padding:12px 12px 14px;
+}
+
+.calendar-header {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:8px;
+}
+
+.calendar-title {
+    font-size:14px;
+    font-weight:600;
+}
+
+.calendar-nav-btn {
+    background:transparent;
+    border:none;
+    color:#ff9a9a;
+    font-size:18px;
+    cursor:pointer;
+    padding:2px 6px;
+}
+
+.calendar-grid {
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    gap:4px;
+    margin-top:6px;
+}
+
+.calendar-day-label {
+    font-size:10px;
+    text-align:center;
+    color:#777;
+    text-transform:uppercase;
+}
+
+.calendar-cell {
+    height:34px;
+    border-radius:8px;
+    font-size:11px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    border:1px solid #222;
+    background:#050505;
+    color:#aaa;
+    transition:0.15s;
+}
+
+.calendar-cell.empty {
+    cursor:default;
+    opacity:0;
+    border:none;
+}
+
+.calendar-cell.selected {
+    border-color:#ff1a1a;
+    box-shadow:0 0 10px #ff1a1a55;
+    color:#fff;
+}
+
+.calendar-cell.present { background:#12381b; border-color:#2ecc71aa; color:#b6ffd0; }
+.calendar-cell.absent { background:#3a1111; border-color:#ff1a1aaa; color:#ffb3b3; }
+.calendar-cell.sick { background:#2b233a; border-color:#9b59b6aa; color:#e0c8ff; }
+.calendar-cell.injury { background:#3a2620; border-color:#e67e22aa; color:#ffd9b8; }
+.calendar-cell.excused { background:#1f2f3a; border-color:#3498dbaa; color:#cbe6ff; }
+.calendar-cell.late { background:#3a3320; border-color:#f1c40faa; color:#fff3c4; }
+
+.calendar-legend {
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    margin-top:8px;
+}
+
+.legend-pill {
+    display:flex;
+    align-items:center;
+    gap:4px;
+    font-size:10px;
+    color:#aaa;
+    background:#050505;
+    border-radius:999px;
+    padding:3px 8px;
+    border:1px solid #222;
+}
+
+.legend-dot {
+    width:10px;
+    height:10px;
+    border-radius:50%;
+}
+
+.legend-dot.present { background:#2ecc71; }
+.legend-dot.absent { background:#ff1a1a; }
+.legend-dot.sick { background:#9b59b6; }
+.legend-dot.injury { background:#e67e22; }
+.legend-dot.excused { background:#3498db; }
+.legend-dot.late { background:#f1c40f; }
+
+.filter-row {
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin:12px 18px 4px;
+}
+
+.filter-btn {
+    padding:6px 10px;
+    border-radius:999px;
+    border:1px solid #333;
+    background:#050505;
+    color:#aaa;
+    font-size:11px;
+    cursor:pointer;
+    transition:0.15s;
+}
+
+.filter-btn.active {
+    border-color:#ff1a1a;
+    color:#ffb3b3;
+    box-shadow:0 0 10px #ff1a1a55;
+}
+
+.entry {
+    background: #0a0a0a;
+    border: 1.5px solid #ff1a1a55;
+    padding: 16px;
+    margin: 8px 18px;
+    border-radius: 14px;
+    box-shadow: 0 0 12px #ff1a1a22;
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+}
+
+.entry-left {
+    display: flex;
+    flex-direction: column;
+}
+
+.entry-type {
+    font-size: 12px;
+    color: #aaa;
+    margin-top: 2px;
+}
+
+.status-pill {
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:12px;
+    border:1px solid #444;
+    align-self:center;
+}
+
+.present { color: #4caf50; }
+.absent { color: #ff1a1a; }
+.sick { color:#c39bd3; }
+.injury { color:#f5b041; }
+.excused { color:#5dade2; }
+.late { color:#f4d03f; }
+
+.empty {
+    text-align: center;
+    margin-top: 20px;
+    color: #777;
+    font-size: 14px;
+}
+
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 75px;
+    background: #0a0a0a;
+    border-top: 1px solid #222;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    box-shadow:0 0 18px #ff1a1a22;
+}
+
+.nav-item {
+    text-align: center;
+    flex: 1;
+    color: #777;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.nav-item.active {
+    color: #ff1a1a;
+    text-shadow: 0 0 8px #ff1a1a;
+}
+
+.nav-icon {
+    font-size: 22px;
+    margin-bottom: 4px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Attendance</h1>
+<div class="sub">Your practice and meet check‑ins</div>
+
+<div class="summary-row">
+    <div class="summary-card">
+        <div class="summary-label">Streak</div>
+        <div class="summary-value" id="streakValue">—</div>
+        <div class="summary-sub">Consecutive present days</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-label">Present</div>
+        <div class="summary-value" id="presentCount">—</div>
+        <div class="summary-sub">Total sessions</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-label">Missed</div>
+        <div class="summary-value" id="absentCount">—</div>
+        <div class="summary-sub">Total sessions</div>
+    </div>
+</div>
+
+<div class="calendar-wrapper">
+    <div class="calendar-header">
+        <button class="calendar-nav-btn" onclick="changeMonth(-1)">‹</button>
+        <div class="calendar-title" id="calendarTitle">Month YYYY</div>
+        <button class="calendar-nav-btn" onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="calendar-grid" id="calendarGrid"></div>
+    <div class="calendar-legend">
+        <div class="legend-pill"><span class="legend-dot present"></span>Present</div>
+        <div class="legend-pill"><span class="legend-dot absent"></span>Absent</div>
+        <div class="legend-pill"><span class="legend-dot sick"></span>Sick</div>
+        <div class="legend-pill"><span class="legend-dot injury"></span>Injury</div>
+        <div class="legend-pill"><span class="legend-dot excused"></span>Excused</div>
+        <div class="legend-pill"><span class="legend-dot late"></span>Late</div>
+    </div>
+</div>
+
+<div class="filter-row">
+    <button class="filter-btn active" data-status="All" onclick="setStatusFilter('All', this)">All</button>
+    <button class="filter-btn" data-status="Present" onclick="setStatusFilter('Present', this)">Present</button>
+    <button class="filter-btn" data-status="Absent" onclick="setStatusFilter('Absent', this)">Absent</button>
+    <button class="filter-btn" data-status="Sick" onclick="setStatusFilter('Sick', this)">Sick</button>
+    <button class="filter-btn" data-status="Injury" onclick="setStatusFilter('Injury', this)">Injury</button>
+    <button class="filter-btn" data-status="Excused" onclick="setStatusFilter('Excused', this)">Excused</button>
+    <button class="filter-btn" data-status="Late" onclick="setStatusFilter('Late', this)">Late</button>
+</div>
+
+<div id="attendanceList"></div>
+<div id="emptyState" class="empty" style="display:none;">No attendance records yet.</div>
+
+<div class="bottom-nav">
+    <div class="nav-item" onclick="go('athlete-home')">
+        <div class="nav-icon">🏠</div> Home
+    </div>
+    <div class="nav-item" onclick="go('pr-tracker')">
+        <div class="nav-icon">📊</div> PRs
+    </div>
+    <div class="nav-item" onclick="go('results')">
+        <div class="nav-icon">🏅</div> Results
+    </div>
+    <div class="nav-item active" onclick="go('attendance')">
+        <div class="nav-icon">📝</div> Attendance
+    </div>
+    <div class="nav-item" onclick="go('schedule')">
+        <div class="nav-icon">📅</div> Schedule
+    </div>
+</div>
+
+<script type="module">
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "athlete") {
+    window.location.href = "../index.html";
+}
+
+const supabaseClient = window.supabase;
+const email = localStorage.getItem("trackone-email");
+
+let allEntries = [];
+let selectedStatusFilter = "All";
+let selectedDateISO = null;
+
+let currentMonth = new Date().getMonth();
+let currentYear = new Date().getFullYear();
+
+/* BASIC NAV */
+window.go = function(page) {
+    window.location.href = page + ".html";
+};
+
+/* LOAD ATTENDANCE FOR THIS ATHLETE (user_id = UUID) */
+async function loadAttendance() {
+    if (!email) return;
+
+    // 1) Get user row to find UUID
+    const { data: user, error: userError } = await supabaseClient
+        .from("users")
+        .select("id")
+        .eq("email", email)
+        .single();
+
+    if (userError || !user) {
+        allEntries = [];
+        renderCalendar();
+        renderAttendanceList();
+        return;
+    }
+
+    const userId = user.id;
+
+    // 2) Get attendance rows for this user_id
+    const { data: attendance, error: attError } = await supabaseClient
+        .from("Attendance")
+        .select("*")
+        .eq("user_id", userId);
+
+    if (attError) {
+        allEntries = [];
+    } else {
+        allEntries = attendance || [];
+    }
+
+    renderCalendar();
+    renderAttendanceList();
+}
+
+/* UTILITIES */
+function normalizeDateOnly(dStr) {
+    const d = new Date(dStr);
+    if (isNaN(d.getTime())) return null;
+    return d.toISOString().slice(0,10);
+}
+
+/* SUMMARY */
+function computeSummary(list) {
+    let present = 0;
+    let absent = 0;
+
+    list.forEach(e => {
+        if (e.status === "Present") present++;
+        else absent++;
+    });
+
+    let streak = 0;
+    if (list.length) {
+        const sorted = [...list].sort((a, b) => new Date(b.date) - new Date(a.date));
+        let current = new Date(sorted[0].date);
+
+        for (let i = 0; i < sorted.length; i++) {
+            const d = new Date(sorted[i].date);
+            if (sorted[i].status !== "Present") continue;
+
+            const diff = Math.round((current - d) / (1000 * 60 * 60 * 24));
+            if (diff === 0 || diff === 1) {
+                streak++;
+                current = d;
+            } else break;
+        }
+    }
+
+    document.getElementById("presentCount").textContent = present;
+    document.getElementById("absentCount").textContent = absent;
+    document.getElementById("streakValue").textContent = streak;
+}
+
+/* FILTERS */
+window.setStatusFilter = function(status, btn) {
+    selectedStatusFilter = status;
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderAttendanceList();
+    renderCalendar();
+};
+
+/* CALENDAR */
+function buildDateStatusMap() {
+    const map = {};
+    allEntries.forEach(e => {
+        const iso = normalizeDateOnly(e.date);
+        if (!iso) return;
+        if (!map[iso]) map[iso] = [];
+        map[iso].push(e.status);
+    });
+    return map;
+}
+
+function getDominantStatus(statuses) {
+    const priority = ["Present","Late","Excused","Sick","Injury","Absent"];
+    for (let p of priority) {
+        if (statuses.includes(p)) return p;
+    }
+    return null;
+}
+
+function renderCalendar() {
+    const grid = document.getElementById("calendarGrid");
+    const title = document.getElementById("calendarTitle");
+
+    const firstDay = new Date(currentYear, currentMonth, 1);
+    const lastDay = new Date(currentYear, currentMonth + 1, 0);
+    const startWeekday = firstDay.getDay();
+    const daysInMonth = lastDay.getDate();
+
+    const monthName = firstDay.toLocaleString("default", { month: "long" });
+    title.textContent = `${monthName} ${currentYear}`;
+
+    const dateStatusMap = buildDateStatusMap();
+
+    const dayLabels = ["S","M","T","W","T","F","S"];
+    let html = "";
+    dayLabels.forEach(d => html += `<div class="calendar-day-label">${d}</div>`);
+
+    const totalCells = 42;
+    let dayCounter = 1;
+
+    for (let i = 0; i < totalCells; i++) {
+        if (i < startWeekday || dayCounter > daysInMonth) {
+            html += `<div class="calendar-cell empty"></div>`;
+            continue;
+        }
+
+        const iso = new Date(currentYear, currentMonth, dayCounter).toISOString().slice(0,10);
+        const statuses = dateStatusMap[iso] || [];
+        const dominant = getDominantStatus(statuses);
+
+        let cls = "calendar-cell";
+        if (dominant) cls += " " + dominant.toLowerCase();
+        if (selectedDateISO === iso) cls += " selected";
+
+        html += `<div class="${cls}" onclick="selectDate('${iso}')">${dayCounter}</div>`;
+        dayCounter++;
+    }
+
+    grid.innerHTML = html;
+}
+
+window.selectDate = function(iso) {
+    selectedDateISO = selectedDateISO === iso ? null : iso;
+    renderCalendar();
+    renderAttendanceList();
+};
+
+window.changeMonth = function(delta) {
+    currentMonth += delta;
+    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+    else if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+
+    renderCalendar();
+    renderAttendanceList();
+};
+
+/* LIST */
+function renderAttendanceList() {
+    const container = document.getElementById("attendanceList");
+    const empty = document.getElementById("emptyState");
+
+    container.innerHTML = "";
+
+    if (allEntries.length === 0) {
+        empty.style.display = "block";
+        computeSummary([]);
+        return;
+    }
+
+    empty.style.display = "none";
+
+    let filtered = [...allEntries];
+
+    if (selectedStatusFilter !== "All") {
+        filtered = filtered.filter(e => e.status === selectedStatusFilter);
+    }
+
+    if (selectedDateISO) {
+        filtered = filtered.filter(e => normalizeDateOnly(e.date) === selectedDateISO);
+    }
+
+    filtered.sort((a,b) => new Date(b.date) - new Date(a.date));
+
+    if (filtered.length === 0) {
+        container.innerHTML = `<div class="empty" style="margin-top:10px;">No records match these filters.</div>`;
+        computeSummary(allEntries);
+        return;
+    }
+
+    filtered.forEach(entry => {
+        const statusClass = entry.status ? entry.status.toLowerCase() : "";
+        const div = document.createElement("div");
+        div.className = "entry";
+        div.innerHTML = `
+            <div class="entry-left">
+                <div>${normalizeDateOnly(entry.date) || ""} — ${entry.type || "Session"}</div>
+                <div class="entry-type">${entry.note || ""}</div>
+            </div>
+            <div class="status-pill ${statusClass}">
+                ${entry.status}
+            </div>
+        `;
+        container.appendChild(div);
+    });
+
+    computeSummary(allEntries);
+}
+
+/* INITIAL LOAD */
+renderCalendar();
+renderAttendanceList();
+loadAttendance();
+</script>
+
+</body>
+</html>

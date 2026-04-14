@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>TrackOne — Chat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<style>
+/* SAME UI YOU PROVIDED — UNCHANGED */
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+
+body {
+    background: #000;
+    color: #fff;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.chat-header {
+    padding: 16px;
+    background: #0a0a0a;
+    border-bottom: 1px solid #222;
+    box-shadow: 0 0 12px #ff1a1a33;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.back-btn {
+    font-size: 22px;
+    cursor: pointer;
+    color: #ff1a1a;
+}
+
+.chat-title {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.chat-subtitle {
+    font-size: 11px;
+    color: #888;
+}
+
+.messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    padding-bottom: 100px;
+    background: radial-gradient(circle at top, #111, #000 60%);
+}
+
+.msg {
+    max-width: 75%;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.4;
+    position: relative;
+}
+
+.msg.me {
+    background: #ff1a1a;
+    color: #fff;
+    margin-left: auto;
+    border-bottom-right-radius: 4px;
+}
+
+.msg.them {
+    background: #111;
+    border: 1px solid #222;
+    color: #ddd;
+    border-bottom-left-radius: 4px;
+}
+
+.msg-meta {
+    font-size: 10px;
+    color: #aaa;
+    margin-top: 3px;
+    text-align: right;
+}
+
+.input-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: #0a0a0a;
+    border-top: 1px solid #222;
+    padding: 10px 12px;
+    display: flex;
+    gap: 10px;
+}
+
+.input-bar input {
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: none;
+    background: #111;
+    color: #fff;
+    font-size: 14px;
+}
+
+.send-btn {
+    background: #ff1a1a;
+    border: none;
+    padding: 0 18px;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.readonly-banner {
+    text-align: center;
+    padding: 8px;
+    background: #111;
+    color: #ff9a9a;
+    font-size: 12px;
+    border-bottom: 1px solid #222;
+}
+</style>
+</head>
+
+<body>
+
+<div class="chat-header">
+    <div class="back-btn" onclick="goBack()">←</div>
+    <div>
+        <div class="chat-title" id="chatTitle">Chat</div>
+        <div class="chat-subtitle" id="chatSubtitle"></div>
+    </div>
+</div>
+
+<div id="readonlyBanner" class="readonly-banner" style="display:none;">
+    This chat is read-only.
+</div>
+
+<div class="messages" id="messages"></div>
+
+<div class="input-bar" id="inputBar">
+    <input id="messageInput" placeholder="Message..." onkeydown="if(event.key==='Enter') sendMessage()">
+    <button class="send-btn" onclick="sendMessage()">Send</button>
+</div>
+
+<script type="module">
+const supabaseClient = window.supabase;
+
+const email = localStorage.getItem("trackone-email");
+const chatId = localStorage.getItem("trackone-current-chat-id");
+
+let userId = null;
+let chat = null;
+
+/* GET USER UUID FIRST */
+async function loadUserId() {
+    const { data } = await supabaseClient
+        .from("users")
+        .select("id")
+        .eq("email", email)
+        .single();
+
+    userId = data?.id || null;
+}
+
+/* LOAD CHAT INFO */
+async function loadChat() {
+    const { data } = await supabaseClient
+        .from("chats")
+        .select("*")
+        .eq("id", chatId)
+        .single();
+
+    chat = data;
+
+    document.getElementById("chatTitle").textContent = chat.name || "Chat";
+
+    if (chat.is_group) {
+        const { data: members } = await supabaseClient
+            .from("chat_members")
+            .select("id")
+            .eq("chat_id", chatId);
+
+        document.getElementById("chatSubtitle").textContent =
+            `${members.length} members`;
+    } else {
+        document.getElementById("chatSubtitle").textContent = "Direct message";
+    }
+
+    if (chat.pinned) {
+        document.getElementById("readonlyBanner").style.display = "block";
+        document.getElementById("inputBar").style.display = "none";
+    }
+}
+
+/* LISTEN FOR MESSAGES LIVE */
+async function subscribeMessages() {
+    supabaseClient
+        .channel("chat_messages_" + chatId)
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "chat_messages", filter: `chat_id=eq.${chatId}` },
+            payload => loadMessages()
+        )
+        .subscribe();
+}
+
+/* LOAD MESSAGES */
+async function loadMessages() {
+    const { data } = await supabaseClient
+        .from("chat_messages")
+        .select("*")
+        .eq("chat_id", chatId)
+        .order("id", { ascending: true });
+
+    const box = document.getElementById("messages");
+    box.innerHTML = "";
+
+    data.forEach(m => {
+        const div = document.createElement("div");
+        div.className = "msg " + (m.sender_id === userId ? "me" : "them");
+        div.innerHTML = `
+            <div>${m.message}</div>
+            <div class="msg-meta">${formatTime(m.created_at)}</div>
+        `;
+        box.appendChild(div);
+    });
+
+    box.scrollTop = box.scrollHeight;
+}
+
+function formatTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/* SEND MESSAGE */
+window.sendMessage = async function() {
+    if (!chat || chat.pinned) return;
+
+    const input = document.getElementById("messageInput");
+    const text = input.value.trim();
+    if (!text) return;
+
+    await supabaseClient.from("chat_messages").insert({
+        chat_id: chatId,
+        sender_id: userId,
+        receiver_id: null,
+        message: text
+    });
+
+    input.value = "";
+};
+
+/* BACK */
+window.goBack = function() {
+    window.location.href = "athlete-announcements.html";
+};
+
+/* INIT */
+(async function init() {
+    await loadUserId();
+    await loadChat();
+    await loadMessages();
+    await subscribeMessages();
+})();
+</script>
+
+</body>
+</html>

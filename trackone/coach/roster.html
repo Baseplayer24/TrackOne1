@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOUY"
+);
+
+/* LOAD ROSTER */
+window.listenForRoster = async function(callback) {
+    const { data, error } = await supabase
+        .from("users")
+        .select("name, email, role, gender, group, grade");
+
+    if (error) {
+        console.error("Roster load error:", error);
+        callback([]);
+        return;
+    }
+
+    const athletes = (data || []).filter(u => u.role === "athlete");
+    callback(athletes);
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Roster — TrackOne OS (Coach)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+/* THEME + GLOBAL (unchanged) */
+:root {
+    --bg:#050509; --bg-elevated:#0b0b10; --bg-elevated-soft:#111119;
+    --accent:#ff1a1a; --accent-soft:#ff1a1a22; --accent-strong:#ff1a1acc;
+    --text-main:#fff; --text-subtle:#a0a0b5;
+    --border-subtle:#20202a; --border-strong:#ff1a1a55;
+    --shadow-soft:0 0 18px rgba(0,0,0,0.6);
+    --shadow-strong:0 0 32px rgba(0,0,0,0.9);
+    --radius-lg:18px; --radius-md:12px; --radius-sm:8px;
+    --nav-height:64px; --header-height:82px;
+    --transition-fast:0.16s ease-out; --transition-med:0.22s ease-out;
+    --font-main:system-ui,-apple-system,BlinkMacSystemFont,"Inter",sans-serif;
+}
+[data-theme="light"] {
+    --bg:#f5f5f9; --bg-elevated:#fff; --bg-elevated-soft:#f0f0f7;
+    --accent:#e02020; --accent-soft:#e0202018; --accent-strong:#e02020dd;
+    --text-main:#050509; --text-subtle:#55556a;
+    --border-subtle:#d0d0e0; --border-strong:#e0202066;
+    --shadow-soft:0 0 14px rgba(0,0,0,0.08);
+    --shadow-strong:0 0 26px rgba(0,0,0,0.16);
+}
+
+* { box-sizing:border-box; }
+html,body {
+    margin:0; padding:0; background:var(--bg); color:var(--text-main);
+    font-family:var(--font-main);
+}
+body { min-height:100vh; display:flex; flex-direction:column; }
+
+.to-header {
+    height:var(--header-height); padding:14px 18px;
+    display:flex; align-items:center; gap:14px;
+    border-bottom:1px solid var(--border-subtle);
+    background:linear-gradient(90deg,#050509,#08080f);
+    position:sticky; top:0; z-index:20;
+}
+.to-header-title { font-size:20px; font-weight:800; text-transform:uppercase; }
+.to-header-title span { color:var(--accent); }
+.to-header-sub { margin-left:auto; font-size:13px; color:var(--text-subtle); }
+
+.to-page { flex:1; padding:16px 16px 90px; max-width:960px; margin:0 auto; }
+
+.to-input {
+    width:100%; padding:12px 14px; border-radius:12px;
+    border:1px solid var(--border-subtle);
+    background:var(--bg-elevated-soft); color:var(--text-main);
+    font-size:15px;
+}
+.to-input:focus { border-color:var(--accent); }
+
+.to-btn {
+    padding:10px 16px; border-radius:12px; cursor:pointer;
+    border:1px solid transparent; transition:var(--transition-fast);
+}
+.to-btn-ghost {
+    background:transparent; color:var(--text-subtle); border-color:var(--border-subtle);
+}
+.to-btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+
+.filter-row { display:flex; gap:10px; margin:14px 0; flex-wrap:wrap; }
+
+.athlete-card {
+    padding:14px; border-radius:14px; background:var(--bg-elevated);
+    border:1px solid var(--border-subtle); margin-bottom:10px;
+    box-shadow:var(--shadow-soft); cursor:pointer;
+}
+.athlete-card:hover {
+    border-color:var(--accent); transform:translateY(-2px);
+    box-shadow:var(--shadow-strong);
+}
+.athlete-name { font-size:16px; font-weight:700; }
+.athlete-sub { font-size:13px; color:var(--text-subtle); margin-top:4px; }
+
+.modal-bg {
+    position:fixed; inset:0; background:#000a;
+    display:none; justify-content:center; align-items:center; z-index:40;
+}
+.modal {
+    width:90%; max-width:420px; background:var(--bg-elevated);
+    border-radius:16px; border:1px solid var(--border-strong);
+    padding:20px; box-shadow:var(--shadow-strong);
+}
+.modal input {
+    width:100%; padding:10px; margin-top:4px;
+    border-radius:10px; border:1px solid var(--border-subtle);
+    background:var(--bg-elevated-soft); color:var(--text-main);
+}
+
+.to-bottom-nav {
+    height:var(--nav-height); border-top:1px solid var(--border-subtle);
+    background:#050509f0; backdrop-filter:blur(16px);
+    display:flex; position:sticky; bottom:0; z-index:30;
+}
+.to-nav-item {
+    flex:1; text-align:center; font-size:11px; color:var(--text-subtle);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+}
+.to-nav-item-active { color:var(--accent); font-weight:600; }
+</style>
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Team <span>Roster</span></div>
+    <div class="to-header-sub">Search • Filters • Profiles</div>
+</div>
+
+<div class="to-page">
+
+    <input id="search" class="to-input" placeholder="Search athletes..." oninput="renderRoster()">
+
+    <div class="filter-row">
+        <button class="to-btn to-btn-ghost" onclick="setFilter('all')">All</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('boys')">Boys</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('girls')">Girls</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('sprinters')">Sprinters</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('distance')">Distance</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('throwers')">Throwers</button>
+        <button class="to-btn to-btn-ghost" onclick="setFilter('jumpers')">Jumpers</button>
+    </div>
+
+    <div id="rosterList"></div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-bg" id="athleteModal">
+    <div class="modal">
+        <h2 id="modalName">Athlete</h2>
+
+        <label>Email</label>
+        <input id="modalEmail" disabled>
+
+        <label>Event Group</label>
+        <input id="modalGroup" disabled>
+
+        <label>Grade</label>
+        <input id="modalGrade" disabled>
+
+        <button class="modal-btn secondary" onclick="closeModal()">Close</button>
+    </div>
+</div>
+
+<!-- NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('coach-home')"><div class="to-nav-item-icon">🏠</div>Home</div>
+    <div class="to-nav-item to-nav-item-active"><div class="to-nav-item-icon">👥</div>Roster</div>
+    <div class="to-nav-item" onclick="toGo('schedule')"><div class="to-nav-item-icon">📅</div>Schedule</div>
+    <div class="to-nav-item" onclick="toGo('settings')"><div class="to-nav-item-icon">⚙️</div>Settings</div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+(function initTheme() {
+    const saved = localStorage.getItem("trackone-theme") || "dark";
+    if (saved === "light") document.documentElement.setAttribute("data-theme", "light");
+})();
+
+function toGo(page) { window.location.href = page + ".html"; }
+
+let roster = [];
+let filterMode = "all";
+
+listenForRoster(list => {
+    roster = list;
+    renderRoster();
+});
+
+function setFilter(mode) {
+    filterMode = mode;
+    renderRoster();
+}
+
+function renderRoster() {
+    const box = document.getElementById("rosterList");
+    const q = document.getElementById("search").value.toLowerCase();
+
+    let data = [...roster];
+
+    if (q) data = data.filter(a => (a.name || "").toLowerCase().includes(q));
+
+    if (filterMode === "boys") data = data.filter(a => a.gender === "Boys");
+    if (filterMode === "girls") data = data.filter(a => a.gender === "Girls");
+    if (filterMode === "sprinters") data = data.filter(a => a.group === "Sprinters");
+    if (filterMode === "distance") data = data.filter(a => a.group === "Distance");
+    if (filterMode === "throwers") data = data.filter(a => a.group === "Throwers");
+    if (filterMode === "jumpers") data = data.filter(a => a.group === "Jumpers");
+
+    if (!data.length) {
+        box.innerHTML = `<div class="to-list-empty">No athletes found</div>`;
+        return;
+    }
+
+    box.innerHTML = data.map(a => `
+        <div class="athlete-card" onclick="openModal('${a.name}', '${a.email}', '${a.group}', '${a.grade}')">
+            <div class="athlete-name">${a.name}</div>
+            <div class="athlete-sub">${a.gender} • ${a.group} • Grade ${a.grade}</div>
+        </div>
+    `).join("");
+}
+
+function openModal(name, email, group, grade) {
+    document.getElementById("modalName").innerText = name;
+    document.getElementById("modalEmail").value = email;
+    document.getElementById("modalGroup").value = group;
+    document.getElementById("modalGrade").value = grade;
+    document.getElementById("athleteModal").style.display = "flex";
+}
+function closeModal() {
+    document.getElementById("athleteModal").style.display = "none";
+}
+</script>
+
+</body>
+</html>

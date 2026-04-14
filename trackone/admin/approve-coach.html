@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Coach Approved — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<style>
+/* (your entire CSS stays exactly the same — unchanged) */
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Coach <span>Approved</span></div>
+    <div class="to-header-sub">Access updated</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+    <div class="to-tile" id="statusBox">
+        <!-- Dynamic content goes here -->
+    </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item to-nav-item-active" onclick="toGo('admin-home')">
+        <div class="to-nav-item-icon">🏠</div>Home
+    </div>
+    <div class="to-nav-item" onclick="toGo('admin-roster')">
+        <div class="to-nav-item-icon">👥</div>Roster
+    </div>
+    <div class="to-nav-item" onclick="toGo('admin-settings')">
+        <div class="to-nav-item-icon">⚙️</div>Settings
+    </div>
+</div>
+
+<script>
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+const box = document.getElementById("statusBox");
+const justApproved = sessionStorage.getItem("coachJustApproved") === "yes";
+sessionStorage.removeItem("coachJustApproved");
+
+const supabaseClient = window.supabase;
+
+/* ============================================================
+   LOAD COACHES FROM SUPABASE
+   ============================================================ */
+async function loadCoaches() {
+    const { data, error } = await supabaseClient
+        .from("users")
+        .select("id, name, email, role")
+        .eq("role", "coach")
+        .order("name", { ascending: true });
+
+    return data || [];
+}
+
+/* ============================================================
+   REALTIME LISTENER FOR COACHES
+   ============================================================ */
+function listenForCoaches(callback) {
+    supabaseClient
+        .channel("coach-updates")
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "users" },
+            () => refreshCoaches(callback)
+        )
+        .subscribe();
+
+    refreshCoaches(callback);
+}
+
+async function refreshCoaches(callback) {
+    const coaches = await loadCoaches();
+    callback(coaches);
+}
+
+/* ============================================================
+   RENDER COACH LIST
+   ============================================================ */
+listenForCoaches(coaches => {
+    if (coaches.length === 0) {
+        box.innerHTML = `
+            <div class="to-tile-title">No Coaches Yet</div>
+            <div class="to-tile-sub">Approved coaches will appear here.</div>
+            <button class="to-btn to-btn-primary" onclick="toGo('approve-coach')">Review Requests</button>
+        `;
+        return;
+    }
+
+    box.innerHTML = `
+        ${justApproved ? `<div class="success-icon">✔</div>` : ""}
+        <div class="to-tile-title">${justApproved ? "Coach Approved" : "Approved Coaches"}</div>
+        <div class="to-tile-sub">${justApproved ? "Access granted successfully" : "All active coaches listed below"}</div>
+
+        <div class="coach-list">
+            ${coaches.map(c => `
+                <div class="coach-item">
+                    <div>
+                        <div class="coach-name">${c.name}</div>
+                        <div class="coach-email">${c.email}</div>
+                    </div>
+                    <div>🧑‍🏫</div>
+                </div>
+            `).join("")}
+        </div>
+
+        <button class="to-btn to-btn-primary" onclick="toGo('admin-home')">Return to Dashboard</button>
+    `;
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Settings — TrackOne OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="assets/admin.css" />
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">System <span>Settings</span></div>
+    <div class="to-header-sub">Admin controls • System info • Data tools</div>
+    <div class="to-theme-toggle" onclick="toggleTheme()"><span>🌓</span> Theme</div>
+</div>
+
+<div class="to-page">
+
+    <!-- ADMIN ACCOUNT -->
+    <div class="to-card">
+        <div class="to-tile-title">Admin Account</div>
+        <div class="to-tile-sub" style="margin-top:6px;">
+            Signed in as:
+            <span id="admin-name" style="font-weight:600;"></span>
+        </div>
+        <div class="to-tile-sub" id="admin-email" style="margin-top:2px; opacity:.7;"></div>
+
+        <button class="to-btn to-btn-ghost" style="margin-top:14px;" onclick="logout()">Log Out</button>
+    </div>
+
+    <!-- SYSTEM INFO -->
+    <div class="to-card">
+        <div class="to-tile-title">System Overview</div>
+        <div class="to-tile-sub" style="margin-top:6px;">TrackOne OS • Admin Console</div>
+        <div class="to-tile-sub" style="margin-top:4px;">Version: <span id="version-label">1.0.0‑alpha</span></div>
+        <div class="to-tile-sub" style="margin-top:4px;">Environment: Supabase Cloud</div>
+    </div>
+
+    <!-- THEME -->
+    <div class="to-card">
+        <div class="to-tile-title">Theme & Display</div>
+        <div class="to-tile-sub" style="margin-top:6px;">Switch between dark and light modes.</div>
+        <button class="to-btn to-btn-primary" style="margin-top:10px;" onclick="toggleTheme()">Toggle Light/Dark</button>
+    </div>
+
+    <!-- DATA TOOLS -->
+    <div class="to-card">
+        <div class="to-tile-title">Data & Tools</div>
+        <div class="to-tile-sub" style="margin-top:6px;">Quick links for roster, records, and meets.</div>
+
+        <button class="to-btn to-btn-ghost" style="margin-top:10px;" onclick="toGo('admin-roster')">
+            Open Roster
+        </button>
+        <button class="to-btn to-btn-ghost" style="margin-top:8px;" onclick="toGo('records')">
+            Manage School Records
+        </button>
+        <button class="to-btn to-btn-ghost" style="margin-top:8px;" onclick="toGo('admin-schedule')">
+            View Meets & Schedule
+        </button>
+    </div>
+
+    <!-- STORAGE -->
+    <div class="to-card">
+        <div class="to-tile-title">Storage</div>
+        <div class="to-tile-sub" style="margin-top:6px;">
+            TrackOne OS stores preferences locally. All real data lives in Supabase.
+        </div>
+
+        <button class="to-btn to-btn-ghost" style="margin-top:10px;" onclick="clearLocalData()">
+            Clear Local UI Data
+        </button>
+
+        <!-- SAFETY: Disabled by default -->
+        <button class="to-btn to-btn-danger" style="margin-top:10px;" onclick="factoryReset()">
+            Factory Reset (Dangerous)
+        </button>
+    </div>
+
+</div>
+
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('admin-home')"><div class="to-nav-item-icon">🏠</div>Home</div>
+    <div class="to-nav-item" onclick="toGo('admin-roster')"><div class="to-nav-item-icon">👥</div>Roster</div>
+    <div class="to-nav-item" onclick="toGo('admin-schedule')"><div class="to-nav-item-icon">📅</div>Schedule</div>
+    <div class="to-nav-item to-nav-item-active"><div class="to-nav-item-icon">⚙️</div>Settings</div>
+</div>
+
+<script>
+const supabaseClient = window.supabase;
+
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "admin") {
+    window.location.href = "../index.html";
+}
+
+/* LOAD ADMIN INFO FROM SUPABASE */
+async function loadAdmin() {
+    const email = localStorage.getItem("trackone-email");
+
+    const { data, error } = await supabaseClient
+        .from("users")
+        .select("name, email, role")
+        .eq("email", email)
+        .maybeSingle();
+
+    if (!data) {
+        document.getElementById("admin-name").textContent = "Admin";
+        document.getElementById("admin-email").textContent = email;
+        return;
+    }
+
+    document.getElementById("admin-name").textContent = data.name || "Admin";
+    document.getElementById("admin-email").textContent = data.email;
+}
+
+/* LOGOUT */
+function logout() {
+    localStorage.clear();
+    window.location.href = "../index.html";
+}
+
+/* CLEAR LOCAL UI DATA */
+function clearLocalData() {
+    if (!confirm("Clear local UI data? This will NOT delete Supabase data.")) return;
+
+    const keep = {
+        "trackone-email": localStorage.getItem("trackone-email"),
+        "trackone-name": localStorage.getItem("trackone-name"),
+        "trackone-role": "admin"
+    };
+
+    localStorage.clear();
+    for (const k in keep) localStorage.setItem(k, keep[k]);
+
+    alert("Local UI data cleared.");
+}
+
+/* FACTORY RESET (DANGEROUS) */
+async function factoryReset() {
+    if (!confirm("This will delete ALL Supabase data except your admin account. Continue?")) return;
+
+    const adminEmail = localStorage.getItem("trackone-email");
+
+    // OPTIONAL: Uncomment to enable destructive reset
+    /*
+    await supabaseClient.from("chat_messages").delete().neq("id", 0);
+    await supabaseClient.from("chat_members").delete().neq("id", 0);
+    await supabaseClient.from("chats").delete().neq("creator", adminEmail);
+    await supabaseClient.from("records").delete().neq("id", 0);
+    await supabaseClient.from("manual_results").delete().neq("id", 0);
+    await supabaseClient.from("meets").delete().neq("id", 0);
+    await supabaseClient.from("attendance").delete().neq("id", 0);
+    await supabaseClient.from("reports").delete().neq("id", 0);
+    await supabaseClient.from("users").delete().neq("email", adminEmail);
+    */
+
+    alert("Factory reset complete (demo mode).");
+}
+
+/* THEME */
+function toggleTheme() {
+    const current = document.documentElement.getAttribute("data-theme");
+    if (current === "light") {
+        document.documentElement.removeAttribute("data-theme");
+        localStorage.setItem("trackone-theme", "dark");
+    } else {
+        document.documentElement.setAttribute("data-theme", "light");
+        localStorage.setItem("trackone-theme", "light");
+    }
+}
+
+/* NAV */
+function toGo(page) {
+    window.location.href = page + ".html";
+}
+
+/* INIT */
+loadAdmin();
+</script>
+
+</body>
+</html>

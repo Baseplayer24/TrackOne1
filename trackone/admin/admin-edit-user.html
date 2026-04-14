@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+window.loadUserByEmail = async function (email) {
+    const { data, error } = await supabase
+        .from("users")
+        .select("*")
+        .eq("email", email)
+        .single();
+    return data || null;
+};
+
+window.emailExistsForOther = async function (email, currentEmail) {
+    const { data } = await supabase
+        .from("users")
+        .select("email")
+        .eq("email", email);
+
+    if (!data || data.length === 0) return false;
+    return data[0].email !== currentEmail;
+};
+
+window.saveUserById = async function (id, updates) {
+    await supabase
+        .from("users")
+        .update(updates)
+        .eq("id", id);
+};
+
+window.deleteUserById = async function (id) {
+    await supabase
+        .from("users")
+        .delete()
+        .eq("id", id);
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<title>Edit User — TrackOne OS (Admin)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<style>
+:root {
+    --bg: #050509;
+    --bg-elevated: #0b0b10;
+    --bg-soft: #111119;
+    --accent: #ff1a1a;
+    --accent-soft: #ff1a1a22;
+    --accent-strong: #ff1a1acc;
+    --text-main: #ffffff;
+    --text-subtle: #a0a0b5;
+    --border: #20202a;
+    --border-strong: #ff1a1a55;
+    --radius: 14px;
+    --shadow: 0 0 22px rgba(0,0,0,0.6);
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text-main);
+    font-family: var(--font);
+}
+
+.to-header {
+    padding: 18px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #050509, #0a0a12);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.to-header-title {
+    font-size: 20px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+.to-header-title span { color: var(--accent); }
+
+.to-header-sub {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--text-subtle);
+}
+
+.to-page {
+    padding: 20px;
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+.to-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+}
+
+.to-field-label {
+    font-size: 13px;
+    color: var(--text-subtle);
+    margin-top: 14px;
+    display: block;
+}
+
+.to-input,
+.to-select {
+    width: 100%;
+    padding: 12px;
+    margin-top: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text-main);
+    font-size: 15px;
+    outline: none;
+}
+
+.to-input:focus,
+.to-select:focus {
+    border-color: var(--accent);
+}
+
+.to-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    margin-top: 12px;
+    transition: 0.2s;
+}
+
+.to-btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border: 1px solid var(--accent-strong);
+    box-shadow: 0 0 18px var(--accent-soft);
+}
+
+.to-btn-danger {
+    background: transparent;
+    border: 1px solid #ff4d4d55;
+    color: #ff4d4d;
+}
+
+.to-btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-subtle);
+}
+
+#email-status {
+    font-size: 12px;
+    margin-top: 4px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Edit <span>User</span></div>
+    <div class="to-header-sub">Update profile • Events • Grade</div>
+</div>
+
+<div class="to-page">
+    <div class="to-card">
+
+        <label class="to-field-label">Name</label>
+        <input id="name" class="to-input">
+
+        <label class="to-field-label">Email</label>
+        <input id="email" class="to-input" oninput="checkEmailLive()">
+        <div id="email-status"></div>
+
+        <label class="to-field-label">Grade</label>
+        <input id="grade" class="to-input">
+
+        <label class="to-field-label">Gender</label>
+        <select id="gender" class="to-select">
+            <option value="Boys">Boys</option>
+            <option value="Girls">Girls</option>
+        </select>
+
+        <label class="to-field-label">Main Event</label>
+        <input id="mainEvent" class="to-input">
+
+        <button class="to-btn to-btn-primary" onclick="saveChanges()">Save Changes</button>
+        <button class="to-btn to-btn-danger" onclick="deleteAthlete()">Delete Athlete</button>
+        <button class="to-btn to-btn-ghost" onclick="goBack()">Back</button>
+
+    </div>
+</div>
+
+<script>
+let editEmail = localStorage.getItem("edit-email");
+let athlete = null;
+
+async function init() {
+    athlete = await loadUserByEmail(editEmail);
+
+    if (!athlete) {
+        alert("User not found.");
+        return;
+    }
+
+    document.getElementById("name").value = athlete.name || "";
+    document.getElementById("email").value = athlete.email || "";
+    document.getElementById("grade").value = athlete.grade || "";
+    document.getElementById("gender").value = athlete.gender || "Boys";
+    document.getElementById("mainEvent").value = athlete.mainEvent || "";
+}
+
+function setEmailStatus(msg, type) {
+    const el = document.getElementById("email-status");
+    el.textContent = msg || "";
+    el.style.color =
+        type === "ok" ? "#4ade80" :
+        type === "error" ? "#f97373" :
+        "var(--text-subtle)";
+}
+
+async function checkEmailLive() {
+    const newEmail = document.getElementById("email").value.trim();
+    if (!newEmail || newEmail.toLowerCase() === (editEmail || "").toLowerCase()) {
+        setEmailStatus("", "");
+        return;
+    }
+
+    const exists = await emailExistsForOther(newEmail, editEmail);
+    if (exists) {
+        setEmailStatus("Another account already uses this email.", "error");
+    } else {
+        setEmailStatus("Email is available ✔", "ok");
+    }
+}
+
+async function saveChanges() {
+    const newName = document.getElementById("name").value.trim();
+    const newEmail = document.getElementById("email").value.trim();
+    const newGrade = document.getElementById("grade").value.trim();
+    const newGender = document.getElementById("gender").value;
+    const newMainEvent = document.getElementById("mainEvent").value.trim();
+
+    if (!newName || !newEmail) {
+        alert("Name and email are required.");
+        return;
+    }
+
+    if (newEmail.toLowerCase() !== editEmail.toLowerCase()) {
+        const exists = await emailExistsForOther(newEmail, editEmail);
+        if (exists) {
+            alert("Another account already uses this email.");
+            return;
+        }
+    }
+
+    await saveUserById(athlete.id, {
+        name: newName,
+        email: newEmail,
+        grade: newGrade,
+        gender: newGender,
+        mainEvent: newMainEvent
+    });
+
+    editEmail = newEmail;
+    localStorage.setItem("edit-email", newEmail);
+
+    alert("Changes saved!");
+}
+
+async function deleteAthlete() {
+    if (!confirm("Delete this user?")) return;
+
+    await deleteUserById(athlete.id);
+
+    alert("User deleted.");
+    goBack();
+}
+
+function goBack() {
+    window.location.href = "admin-roster.html";
+}
+
+init();
+</script>
+
+</body>
+</html>

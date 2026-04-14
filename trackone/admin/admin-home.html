@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* GET TODAY'S ATTENDANCE */
+window.getTodayAttendance = async function () {
+    const today = new Date().toISOString().split("T")[0];
+
+    const { data, error } = await supabase
+        .from("Attendance")
+        .select("status")
+        .eq("date", today);
+
+    if (!data || data.length === 0) {
+        return { present: 0, absent: 0, total: 0 };
+    }
+
+    let present = data.filter(r => r.status === "present").length;
+    let absent = data.filter(r => r.status === "absent").length;
+    let total = data.length;
+
+    return { present, absent, total };
+};
+
+/* GET UPCOMING MEETS (NEXT 14 DAYS) */
+window.getUpcomingMeets = async function () {
+    const today = new Date();
+    const twoWeeks = new Date();
+    twoWeeks.setDate(today.getDate() + 14);
+
+    const { data, error } = await supabase
+        .from("meets")
+        .select("*");
+
+    if (!data) return 0;
+
+    return data.filter(m => {
+        const d = new Date(m.date);
+        return (
+            d >= today &&
+            d <= twoWeeks &&
+            m.status !== "Cancelled"
+        );
+    }).length;
+};
+
+/* GET UNREAD CHAT COUNT */
+window.getUnreadChats = async function () {
+    const adminId = localStorage.getItem("trackone-id");
+    const lastLogin = localStorage.getItem("trackone-last-login");
+
+    if (!adminId || !lastLogin) return 0;
+
+    const { data, error } = await supabase
+        .from("chat_messages")
+        .select("id")
+        .eq("receiver_id", adminId)
+        .gt("created_at", lastLogin);
+
+    return data ? data.length : 0;
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Dashboard — TrackOne OS</title>
+<link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+
+<div class="to-header">
+    <div class="to-header-title">Track<span>One</span> OS</div>
+    <div class="to-header-sub">Admin Control Center • Season 2026</div>
+    <div class="to-theme-toggle" onclick="toggleTheme()"><span>🌓</span> Theme</div>
+</div>
+
+<div class="to-page">
+    <div class="to-widget-row">
+        <div class="to-widget">
+            <div class="to-widget-label">Attendance Today</div>
+            <div class="to-widget-value" id="w-attendance-main">--</div>
+            <div class="to-widget-sub" id="w-attendance-sub">Loading...</div>
+        </div>
+
+        <div class="to-widget">
+            <div class="to-widget-label">Upcoming Meets</div>
+            <div class="to-widget-value" id="w-meets-main">--</div>
+        </div>
+
+        <div class="to-widget">
+            <div class="to-widget-label">Unread Chats</div>
+            <div class="to-widget-value" id="w-chat-main">--</div>
+            <div class="to-widget-sub">Since last login</div>
+        </div>
+    </div>
+
+    <div class="to-tile">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Quick Actions</div>
+                <div class="to-tile-sub">Jump straight into what matters today</div>
+            </div>
+            <div class="to-tile-icon">⚡️</div>
+        </div>
+
+        <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:8px;">
+            <button class="to-btn to-btn-primary" onclick="toGo('attendance')">Start Attendance</button>
+            <button class="to-btn to-btn-ghost" onclick="toGo('schedule')">View Schedule</button>
+            <button class="to-btn to-btn-ghost" onclick="toGo('admin-announcements')">Send Announcement</button>
+            <button class="to-btn to-btn-ghost" onclick="toGo('roster')">Open Roster</button>
+        </div>
+    </div>
+
+    <div class="to-tile" onclick="toGo('roster')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Manage Roster</div>
+                <div class="to-tile-sub">Athletes • Coaches • Profiles • Events</div>
+            </div>
+            <div class="to-tile-icon">👥</div>
+        </div>
+    </div>
+
+    <div class="to-tile" onclick="toGo('schedule')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Schedule & Meets</div>
+                <div class="to-tile-sub">Build meets, lineups, and travel plans</div>
+            </div>
+            <div class="to-tile-icon">📅</div>
+        </div>
+    </div>
+
+    <div class="to-tile" onclick="toGo('admin-announcements')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Chat Hub</div>
+                <div class="to-tile-sub">Pinned team channel • Groups • DMs</div>
+            </div>
+            <div class="to-tile-icon">💬</div>
+        </div>
+    </div>
+
+    <div class="to-row">
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('results')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Results</div>
+                        <div class="to-tile-sub">Enter marks • PR tracking</div>
+                    </div>
+                    <div class="to-tile-icon">🏅</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('records')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Records</div>
+                        <div class="to-tile-sub">School bests • Top‑10 lists</div>
+                    </div>
+                    <div class="to-tile-icon">📊</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="to-row">
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('attendance')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Attendance</div>
+                        <div class="to-tile-sub">Daily check‑ins • Logs</div>
+                    </div>
+                    <div class="to-tile-icon">📝</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="to-half">
+            <div class="to-card" onclick="toGo('reports')">
+                <div class="to-tile-header">
+                    <div>
+                        <div class="to-tile-title">Reports</div>
+                        <div class="to-tile-sub">Issues • Feedback • Flags</div>
+                    </div>
+                    <div class="to-tile-icon">🚨</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="to-tile" onclick="toGo('manage-accounts')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Manage Accounts</div>
+                <div class="to-tile-sub">Access control • Deactivate • Approvals</div>
+            </div>
+            <div class="to-tile-icon">🔐</div>
+        </div>
+    </div>
+
+    <div class="to-tile" onclick="toGo('approve-coach')">
+        <div class="to-tile-header">
+            <div>
+                <div class="to-tile-title">Approve Coaches</div>
+                <div class="to-tile-sub">Pending requests • Access control</div>
+            </div>
+            <div class="to-tile-icon">🛂</div>
+        </div>
+    </div>
+
+</div>
+
+<div class="to-bottom-nav">
+    <div class="to-nav-item to-nav-item-active"><div class="to-nav-item-icon">🏠</div>Home</div>
+    <div class="to-nav-item" onclick="toGo('roster')"><div class="to-nav-item-icon">👥</div>Roster</div>
+    <div class="to-nav-item" onclick="toGo('schedule')"><div class="to-nav-item-icon">📅</div>Schedule</div>
+    <div class="to-nav-item" onclick="toGo('settings')"><div class="to-nav-item-icon">⚙️</div>Settings</div>
+</div>
+
+<script src="assets/admin.js"></script>
+
+<script>
+const role = localStorage.getItem("trackone-role");
+if (role !== "admin") window.location.href = "../index.html";
+
+function toGo(page) { 
+    window.location.href = page + ".html"; 
+}
+
+/* HYDRATE WIDGETS */
+(async function hydrate() {
+    const att = await getTodayAttendance();
+    const meets = await getUpcomingMeets();
+    const unread = await getUnreadChats();
+
+    document.getElementById("w-attendance-main").innerText =
+        att.total === 0 ? "—" : `${att.present}/${att.total}`;
+
+    document.getElementById("w-attendance-sub").innerText =
+        att.total === 0 ? "No logs yet today" : `${att.absent} marked absent`;
+
+    document.getElementById("w-meets-main").innerText = meets;
+    document.getElementById("w-chat-main").innerText = unread;
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!-- SUPABASE -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* LOAD ROSTER (athletes only) */
+window.loadRoster = async function () {
+    const { data } = await supabase
+        .from("users")
+        .select("id, name, email, role")
+        .eq("role", "athlete");
+
+    return data || [];
+};
+
+/* LOAD RESULTS FOR PR CHECK */
+window.loadResults = async function () {
+    const { data } = await supabase
+        .from("manual_results")
+        .select("*");
+
+    return data || [];
+};
+
+/* SAVE RESULT TO SUPABASE */
+window.saveResultToDB = async function (entry) {
+    const { error } = await supabase
+        .from("manual_results")
+        .insert(entry);
+
+    return !error;
+};
+</script>

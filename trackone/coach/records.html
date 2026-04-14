@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE IMPORT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* LOAD RESULTS FROM SUPABASE */
+window.listenForResults = async function (callback) {
+    const { data, error } = await supabase
+        .from("results")
+        .select("id, email, athlete, event, mark, meet, date")
+        .order("created_at", { ascending: true });
+
+    if (error) {
+        console.error("listenForResults error:", error);
+        callback({});
+        return;
+    }
+
+    const map = {};
+    (data || []).forEach(r => {
+        map[r.id] = {
+            email: r.email,
+            athlete: r.athlete,
+            event: r.event,
+            mark: r.mark,
+            meet: r.meet,
+            date: r.date
+        };
+    });
+
+    callback(map);
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Records — TrackOne OS (Coach)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root {
+    --bg:#050509; --bg-elevated:#0b0b10; --bg-elevated-soft:#111119;
+    --accent:#ff1a1a; --accent-soft:#ff1a1a22; --accent-strong:#ff1a1acc;
+    --text-main:#fff; --text-subtle:#a0a0b5;
+    --border-subtle:#20202a; --border-strong:#ff1a1a55;
+    --shadow-soft:0 0 18px rgba(0,0,0,0.6);
+    --shadow-strong:0 0 32px rgba(0,0,0,0.9);
+    --radius-lg:18px; --radius-md:12px; --radius-sm:8px;
+    --nav-height:64px; --header-height:82px;
+    --transition-fast:0.16s ease-out; --transition-med:0.22s ease-out;
+    --font-main:system-ui,-apple-system,BlinkMacSystemFont,"Inter",sans-serif;
+}
+
+[data-theme="light"] {
+    --bg:#f5f5f9; --bg-elevated:#fff; --bg-elevated-soft:#f0f0f7;
+    --accent:#e02020; --accent-soft:#e0202018; --accent-strong:#e02020dd;
+    --text-main:#050509; --text-subtle:#55556a;
+    --border-subtle:#d0d0e0; --border-strong:#e0202066;
+    --shadow-soft:0 0 14px rgba(0,0,0,0.08);
+    --shadow-strong:0 0 26px rgba(0,0,0,0.16);
+}
+
+* { box-sizing:border-box; }
+html,body { margin:0; padding:0; background:var(--bg); color:var(--text-main); font-family:var(--font-main); }
+body { min-height:100vh; display:flex; flex-direction:column; }
+
+.to-header {
+    height:var(--header-height); padding:14px 18px;
+    display:flex; align-items:center; gap:14px;
+    border-bottom:1px solid var(--border-subtle);
+    background:linear-gradient(90deg,#050509,#08080f);
+    position:sticky; top:0; z-index:20;
+}
+.to-header-title { font-size:20px; font-weight:800; text-transform:uppercase; }
+.to-header-title span { color:var(--accent); }
+.to-header-sub { margin-left:auto; font-size:13px; color:var(--text-subtle); }
+
+.to-page { flex:1; padding:16px 16px 90px; max-width:960px; margin:0 auto; }
+
+.filter-row { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+
+.to-input, .to-select {
+    padding:10px 12px; border-radius:10px;
+    border:1px solid var(--border-subtle); background:var(--bg-elevated-soft);
+    color:var(--text-main); font-size:14px;
+}
+.to-input:focus, .to-select:focus { border-color:var(--accent); }
+
+.record-card {
+    padding:14px; border-radius:14px; background:var(--bg-elevated);
+    border:1px solid var(--border-subtle); margin-bottom:10px;
+    box-shadow:var(--shadow-soft);
+}
+.record-card:hover {
+    border-color:var(--accent); transform:translateY(-2px);
+    box-shadow:var(--shadow-strong);
+}
+
+.record-header { display:flex; justify-content:space-between; align-items:center; }
+.record-event { font-size:15px; font-weight:700; }
+.record-mark { font-size:18px; font-weight:800; color:var(--accent); }
+.record-sub { font-size:12px; color:var(--text-subtle); margin-top:4px; }
+
+.badge { padding:4px 8px; border-radius:999px; font-size:10px; border:1px solid var(--border-subtle); }
+.badge-pr { border-color:var(--accent-strong); color:var(--accent); }
+
+.to-bottom-nav {
+    height:var(--nav-height); border-top:1px solid var(--border-subtle);
+    background:#050509f0; backdrop-filter:blur(16px);
+    display:flex; position:sticky; bottom:0;
+}
+.to-nav-item { flex:1; text-align:center; font-size:11px; color:var(--text-subtle); cursor:pointer; }
+.to-nav-item-active { color:var(--accent); font-weight:600; }
+
+.to-list-empty { text-align:center; color:var(--text-subtle); padding:18px 4px; }
+.label { font-size:13px; color:var(--text-subtle); }
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Team <span>Records</span></div>
+    <div class="to-header-sub">Auto-built from saved results</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+
+    <!-- FILTERS -->
+    <div class="filter-row">
+        <div style="flex:1; min-width:160px;">
+            <div class="label">Event</div>
+            <select id="eventFilter" class="to-select" onchange="renderRecords()">
+                <option value="">All Events</option>
+                <option>100m</option><option>200m</option><option>400m</option>
+                <option>800m</option><option>1500m</option><option>1600m</option>
+                <option>3200m</option><option>110H</option><option>400H</option>
+                <option>4x100</option><option>4x200</option><option>4x400</option>
+                <option>4x800</option><option>Shot Put</option><option>Discus</option>
+                <option>Long Jump</option><option>High Jump</option><option>Triple Jump</option>
+            </select>
+        </div>
+
+        <div style="flex:1; min-width:160px;">
+            <div class="label">Search Athlete</div>
+            <input id="searchInput" class="to-input" placeholder="Search by name..." oninput="renderRecords()">
+        </div>
+    </div>
+
+    <div id="recordsList"></div>
+</div>
+
+<!-- NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('coach-home')">🏠 Home</div>
+    <div class="to-nav-item to-nav-item-active" onclick="toGo('results')">🏅 Results</div>
+    <div class="to-nav-item" onclick="toGo('attendance')">📋 Attendance</div>
+    <div class="to-nav-item" onclick="toGo('settings')">⚙️ Settings</div>
+</div>
+
+<script>
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+function toGo(page) { window.location.href = page + ".html"; }
+
+let allResults = {};
+
+listenForResults(data => {
+    allResults = data || {};
+    renderRecords();
+});
+
+function parseMark(mark) {
+    if (!mark) return Infinity;
+    if (mark.includes(":")) {
+        const [m, s] = mark.split(":");
+        return (parseFloat(m) * 60) + parseFloat(s);
+    }
+    if (mark.includes("-")) {
+        const [ft, inch] = mark.split("-");
+        return (parseFloat(ft) * 12) + parseFloat(inch);
+    }
+    const n = parseFloat(mark);
+    return isNaN(n) ? Infinity : n;
+}
+
+function buildRecords() {
+    const rec = {};
+    const list = Object.values(allResults);
+
+    list.forEach(r => {
+        if (!r.event) return;
+        const key = r.event;
+        const val = parseMark(r.mark);
+        if (!rec[key] || val < parseMark(rec[key].mark)) {
+            rec[key] = {
+                event: r.event,
+                mark: r.mark,
+                athlete: r.athlete,
+                meet: r.meet,
+                date: r.date
+            };
+        }
+    });
+
+    return rec;
+}
+
+function renderRecords() {
+    const eventFilter = document.getElementById("eventFilter").value;
+    const q = document.getElementById("searchInput").value.toLowerCase();
+    const box = document.getElementById("recordsList");
+
+    const records = buildRecords();
+    const entries = Object.values(records)
+        .filter(r => !eventFilter || r.event === eventFilter)
+        .filter(r => !q || (r.athlete || "").toLowerCase().includes(q))
+        .sort((a,b)=>a.event.localeCompare(b.event));
+
+    if (!entries.length) {
+        box.innerHTML = `<div class="to-list-empty">No records yet. Add results first.</div>`;
+        return;
+    }
+
+    box.innerHTML = entries.map(r => `
+        <div class="record-card">
+            <div class="record-header">
+                <div>
+                    <div class="record-event">${r.event}</div>
+                    <div class="record-sub">
+                        ${r.athlete || "Unknown athlete"}
+                        • ${r.meet || "Unknown meet"}
+                        • ${r.date || ""}
+                    </div>
+                </div>
+                <div>
+                    <div class="record-mark">${r.mark}</div>
+                    <div style="text-align:right; margin-top:4px;">
+                        <span class="badge badge-pr">Team Record</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `).join("");
+}
+
+renderRecords();
+</script>
+
+</body>
+</html>

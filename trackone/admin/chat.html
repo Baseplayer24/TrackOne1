@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE CLIENT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+window.supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>TrackOne Chat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="assets/admin.css" />
+
+<style>
+/* ============================================================
+   GLOBAL PAGE LAYOUT
+   ============================================================ */
+body {
+    background: var(--bg);
+    color: var(--text-main);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+.header {
+    padding: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg);
+    box-shadow: 0 0 12px var(--accent-soft);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.back-btn {
+    font-size: 26px;
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.chat-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--bg-elevated-soft);
+    border: 2px solid var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    color: var(--accent);
+    font-size: 16px;
+}
+
+.chat-title {
+    font-size: 18px;
+    font-weight: 700;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.settings-btn {
+    font-size: 22px;
+    cursor: pointer;
+    color: var(--accent);
+}
+
+/* ============================================================
+   MESSAGES AREA
+   ============================================================ */
+.messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    padding-bottom: 140px;
+}
+
+.msg-group {
+    margin-bottom: 18px;
+}
+
+.msg-sender {
+    font-size: 12px;
+    margin-bottom: 4px;
+    margin-left: 4px;
+    font-weight: 600;
+}
+
+/* ATHLETE BUBBLE (DEFAULT GRAY) */
+.bubble {
+    padding: 12px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+    background: var(--bg-elevated-soft);
+    border: 1px solid var(--border-subtle);
+    max-width: 78%;
+    display: inline-block;
+    margin-bottom: 4px;
+    color: var(--text-main);
+}
+
+/* ADMIN BUBBLE (RED) */
+.admin-bubble {
+    background: #d62828;
+    border-color: #d62828;
+    color: #fff;
+    box-shadow: 0 0 12px #d62828aa;
+}
+
+/* COACH BUBBLE (BLUE) */
+.coach-bubble {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    color: #fff;
+    box-shadow: 0 0 12px #1d4ed8aa;
+}
+
+/* SELF MESSAGE ALIGNMENT */
+.me .bubble,
+.me .admin-bubble,
+.me .coach-bubble {
+    margin-left: auto;
+}
+
+/* TIMESTAMP */
+.msg-time {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+/* ============================================================
+   INPUT BAR
+   ============================================================ */
+.input-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: var(--bg-elevated);
+    padding: 12px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    gap: 10px;
+}
+
+.input-bar input {
+    flex: 1;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated-soft);
+    color: var(--text-main);
+}
+
+.send-btn {
+    width: 70px;
+    background: var(--accent);
+    border: none;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+/* ============================================================
+   DRAWER (SETTINGS)
+   ============================================================ */
+.drawer-bg {
+    position: fixed;
+    inset: 0;
+    background: #000000aa;
+    display: none;
+    justify-content: flex-end;
+    z-index: 40;
+}
+
+.drawer {
+    width: 80%;
+    max-width: 360px;
+    background: var(--bg-elevated);
+    height: 100%;
+    border-left: 1px solid var(--border-strong);
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.drawer h2 {
+    font-size: 20px;
+    margin-bottom: 14px;
+}
+
+.drawer button {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    margin-top: 10px;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.primary {
+    background: var(--accent);
+    color: #fff;
+}
+
+.secondary {
+    background: var(--bg-elevated-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+}
+
+/* MEMBERS LIST INSIDE DRAWER */
+.member-item {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 15px;
+}
+
+/* ============================================================
+   ADD MEMBERS MODAL (RED GLOW THEME)
+   ============================================================ */
+.modal-bg {
+    position: fixed;
+    inset: 0;
+    background: #000000aa;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 50;
+}
+
+.modal {
+    width: 90%;
+    max-width: 420px;
+    background: #1a1a1a;
+    border-radius: 16px;
+    border: 1px solid #d62828;
+    padding: 20px;
+    box-shadow: 0 0 25px #d62828aa;
+}
+
+.modal h2 {
+    margin-bottom: 10px;
+    color: #fff;
+}
+
+.modal input {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid #d62828;
+    background: #111;
+    color: #fff;
+}
+
+.search-results {
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 12px;
+    border: 1px solid #d62828;
+    border-radius: 10px;
+}
+
+.search-item {
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    border-bottom: 1px solid #d62828;
+    color: #fff;
+}
+
+.search-item:hover {
+    background: #d62828aa;
+}
+
+.search-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #111;
+    border: 1px solid #d62828;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    color: #d62828;
+}
+
+.search-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.chip {
+    background: #d6282822;
+    border: 1px solid #d62828;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.chip-remove {
+    cursor: pointer;
+    color: #d62828;
+    font-weight: bold;
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+    <div class="back-btn" onclick="goBack()">‹</div>
+    <div class="chat-avatar" id="chatAvatar">C</div>
+    <div class="chat-title" id="chatTitle">Chat</div>
+    <div class="settings-btn" onclick="openDrawer()">⚙️</div>
+</div>
+
+<!-- MESSAGES -->
+<div class="messages" id="messages"></div>
+
+<!-- INPUT BAR -->
+<div class="input-bar">
+    <input id="msgInput" placeholder="Message..." onkeydown="if(event.key==='Enter') sendMessage()">
+    <button class="send-btn" onclick="sendMessage()">Send</button>
+</div>
+
+<!-- DRAWER -->
+<div class="drawer-bg" id="drawer-bg">
+    <div class="drawer">
+        <h2>Chat Settings</h2>
+
+        <button class="primary" onclick="renameChat()">Rename Chat</button>
+        <button class="primary" onclick="openAddMembers()">Add Members</button>
+
+        <h2 style="margin-top:20px;">Members</h2>
+        <div id="memberList"></div>
+
+        <button class="secondary" onclick="leaveChat()">Leave Chat</button>
+        <button class="secondary" onclick="closeDrawer()">Close</button>
+    </div>
+</div>
+
+<!-- ADD MEMBERS MODAL -->
+<div class="modal-bg" id="addMembersModal">
+    <div class="modal">
+        <h2>Add Members</h2>
+
+        <input id="memberSearch" placeholder="Search names..." oninput="searchMembers()">
+
+        <div class="search-results" id="searchResults"></div>
+
+        <div class="chips" id="selectedChips"></div>
+
+        <button class="primary" onclick="saveNewMembers()">Add Selected</button>
+        <button class="secondary" onclick="closeAddMembers()">Cancel</button>
+    </div>
+</div>
+
+<script>
+const supabaseClient = window.supabase;
+
+/* ============================================================
+   IDENTITY + CHAT CONTEXT
+   ============================================================ */
+const email = localStorage.getItem("trackone-email");
+const currentChatId = localStorage.getItem("trackone-current-chat-id");
+
+let currentUser = null;      // { id, name, email, role }
+let chat = null;             // { id, name, creator }
+let members = [];            // [{ id, name, email, role }]
+let messages = [];           // [{ id, text, created_at, user: {..} }]
+let selectedMembers = [];
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function goBack() {
+    window.location.href = "admin-announcements.html";
+}
+
+/* ============================================================
+   LOAD CURRENT USER
+   ============================================================ */
+async function loadCurrentUser() {
+    const { data, error } = await supabaseClient
+        .from("users")
+        .select("id, name, email, role")
+        .eq("email", email)
+        .maybeSingle();
+
+    if (error || !data) {
+        console.error("User load error", error);
+        alert("Could not load your user profile.");
+        return;
+    }
+    currentUser = data;
+}
+
+/* ============================================================
+   LOAD CHAT META
+   ============================================================ */
+async function loadChat() {
+    const { data, error } = await supabaseClient
+        .from("chats")
+        .select("*")
+        .eq("id", currentChatId)
+        .maybeSingle();
+
+    if (error || !data) {
+        console.error("Chat load error", error);
+        alert("Chat not found.");
+        goBack();
+        return;
+    }
+    chat = data;
+
+    document.getElementById("chatTitle").innerText = chat.name;
+    document.getElementById("chatAvatar").innerText = (chat.name || "C")[0].toUpperCase();
+}
+
+/* ============================================================
+   LOAD MEMBERS
+   ============================================================ */
+async function loadMembers() {
+    const { data, error } = await supabaseClient
+        .from("chat_members")
+        .select("user_id, users ( id, name, email, role )")
+        .eq("chat_id", currentChatId);
+
+    if (error) {
+        console.error("Members load error", error);
+        return;
+    }
+
+    members = (data || []).map(row => row.users).filter(Boolean);
+    renderMemberList();
+}
+
+/* ============================================================
+   LOAD MESSAGES
+   ============================================================ */
+async function loadMessages() {
+    const { data, error } = await supabaseClient
+        .from("chat_messages")
+        .select("id, text, created_at, user_id, users ( id, name, email, role )")
+        .eq("chat_id", currentChatId)
+        .order("created_at", { ascending: true });
+
+    if (error) {
+        console.error("Messages load error", error);
+        return;
+    }
+
+    messages = (data || []).map(m => ({
+        id: m.id,
+        text: m.text,
+        time: new Date(m.created_at).getTime(),
+        user: m.users
+    }));
+
+    renderMessages();
+}
+
+/* ============================================================
+   REALTIME SUBSCRIPTIONS
+   ============================================================ */
+function setupRealtime() {
+    // Messages
+    supabaseClient
+        .channel("chat-messages-" + currentChatId)
+        .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "chat_messages", filter: "chat_id=eq." + currentChatId },
+            payload => {
+                const m = payload.new;
+                // Fetch user for this message
+                supabaseClient
+                    .from("users")
+                    .select("id, name, email, role")
+                    .eq("id", m.user_id)
+                    .maybeSingle()
+                    .then(({ data }) => {
+                        messages.push({
+                            id: m.id,
+                            text: m.text,
+                            time: new Date(m.created_at).getTime(),
+                            user: data
+                        });
+                        renderMessages();
+                    });
+            }
+        )
+        .subscribe();
+
+    // Members
+    supabaseClient
+        .channel("chat-members-" + currentChatId)
+        .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "chat_members", filter: "chat_id=eq." + currentChatId },
+            () => loadMembers()
+        )
+        .subscribe();
+
+    // Chat meta (rename)
+    supabaseClient
+        .channel("chat-meta-" + currentChatId)
+        .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "chats", filter: "id=eq." + currentChatId },
+            payload => {
+                chat = payload.new;
+                document.getElementById("chatTitle").innerText = chat.name;
+                document.getElementById("chatAvatar").innerText = (chat.name || "C")[0].toUpperCase();
+            }
+        )
+        .subscribe();
+}
+
+/* ============================================================
+   NAME + ROLE RESOLUTION
+   ============================================================ */
+function resolveNameByEmail(targetEmail) {
+    if (targetEmail === "Dariasm14dariasm1@gmail.com") return "Admin";
+
+    const user = members.find(u => u.email === targetEmail) ||
+                 (currentUser && currentUser.email === targetEmail ? currentUser : null);
+
+    if (user && user.name) return user.name;
+    return targetEmail.split("@")[0];
+}
+
+function resolveRoleByEmail(targetEmail) {
+    if (targetEmail === "Dariasm14dariasm1@gmail.com") return "admin";
+
+    const user = members.find(u => u.email === targetEmail) ||
+                 (currentUser && currentUser.email === targetEmail ? currentUser : null);
+
+    return user ? user.role : null;
+}
+
+/* ============================================================
+   RENDER MESSAGES
+   ============================================================ */
+function renderMessages() {
+    const box = document.getElementById("messages");
+    let html = "";
+    let lastSender = "";
+    let lastTime = 0;
+
+    messages.forEach((m, i) => {
+        const senderEmail = m.user?.email || "";
+        const senderName = resolveNameByEmail(senderEmail);
+        const senderRole = resolveRoleByEmail(senderEmail);
+        const isMe = senderEmail === email;
+        const showSender = senderName !== lastSender;
+        const timeGap = m.time - lastTime > 5 * 60 * 1000;
+
+        let bubbleClass = "bubble";
+        if (senderEmail === "Dariasm14dariasm1@gmail.com" || senderRole === "admin") {
+            bubbleClass = "admin-bubble";
+        } else if (senderRole === "coach") {
+            bubbleClass = "coach-bubble";
+        }
+
+        if (showSender || timeGap) {
+            html += `
+                <div class="msg-group ${isMe ? "me" : ""}">
+                    <div class="msg-sender" style="color:${
+                        senderEmail === "Dariasm14dariasm1@gmail.com" || senderRole === "admin"
+                            ? "#d62828"
+                            : (bubbleClass === "coach-bubble" ? "#1d4ed8" : "var(--accent)")
+                    }">${senderName}</div>
+            `;
+        }
+
+        html += `<div class="${bubbleClass}">${m.text}</div>`;
+
+        const next = messages[i + 1];
+        const nextEmail = next?.user?.email || "";
+        if (!next || nextEmail !== senderEmail) {
+            html += `<div class="msg-time">${new Date(m.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div></div>`;
+        }
+
+        lastSender = senderName;
+        lastTime = m.time;
+    });
+
+    box.innerHTML = html;
+    box.scrollTop = box.scrollHeight;
+}
+
+/* ============================================================
+   SEND MESSAGE
+   ============================================================ */
+async function sendMessage() {
+    const input = document.getElementById("msgInput");
+    const text = input.value.trim();
+    if (!text || !currentUser) return;
+
+    const { error } = await supabaseClient
+        .from("chat_messages")
+        .insert({
+            chat_id: currentChatId,
+            user_id: currentUser.id,
+            text
+        });
+
+    if (error) {
+        console.error("Send error", error);
+        alert("Could not send message.");
+        return;
+    }
+
+    input.value = "";
+}
+
+/* ============================================================
+   DRAWER
+   ============================================================ */
+function openDrawer() {
+    document.getElementById("drawer-bg").style.display = "flex";
+    renderMemberList();
+}
+
+function closeDrawer() {
+    document.getElementById("drawer-bg").style.display = "none";
+}
+
+/* MEMBERS LIST */
+function renderMemberList() {
+    const box = document.getElementById("memberList");
+    box.innerHTML = members
+        .map(u => `<div class="member-item">${u.name || u.email}</div>`)
+        .join("");
+}
+
+/* ============================================================
+   RENAME CHAT
+   ============================================================ */
+async function renameChat() {
+    if (!chat || !currentUser) return;
+
+    // Only creator or admin can rename
+    const isCreator = chat.creator === currentUser.id || chat.creator === "SYSTEM";
+    const isAdmin = currentUser.role === "admin";
+
+    if (!isCreator && !isAdmin) {
+        alert("Only the creator or an admin can rename this chat.");
+        return;
+    }
+
+    const newName = prompt("New chat name:", chat.name);
+    if (!newName) return;
+
+    const { error } = await supabaseClient
+        .from("chats")
+        .update({ name: newName })
+        .eq("id", currentChatId);
+
+    if (error) {
+        console.error("Rename error", error);
+        alert("Could not rename chat.");
+        return;
+    }
+
+    // UI will update via realtime, but update immediately too
+    chat.name = newName;
+    document.getElementById("chatTitle").innerText = newName;
+    document.getElementById("chatAvatar").innerText = newName[0].toUpperCase();
+}
+
+/* ============================================================
+   ADD MEMBERS MODAL
+   ============================================================ */
+function openAddMembers() {
+    selectedMembers = [];
+    document.getElementById("memberSearch").value = "";
+    document.getElementById("searchResults").innerHTML = "";
+    renderSelectedChips();
+    document.getElementById("addMembersModal").style.display = "flex";
+}
+
+function closeAddMembers() {
+    document.getElementById("addMembersModal").style.display = "none";
+}
+
+async function searchMembers() {
+    const q = document.getElementById("memberSearch").value.toLowerCase();
+    const results = document.getElementById("searchResults");
+
+    if (!q) {
+        results.innerHTML = "";
+        return;
+    }
+
+    // Search users by name, exclude self and existing members
+    const existingEmails = members.map(u => u.email);
+    const { data, error } = await supabaseClient
+        .from("users")
+        .select("id, name, email, role")
+        .ilike("name", `%${q}%`);
+
+    if (error) {
+        console.error("Search error", error);
+        results.innerHTML = "";
+        return;
+    }
+
+    const matches = (data || []).filter(u =>
+        u.email !== email &&
+        !existingEmails.includes(u.email)
+    );
+
+    results.innerHTML = matches.map(u => `
+        <div class="search-item" onclick="addMember('${u.id}', '${u.name || u.email}', '${u.email}')">
+            <div class="search-avatar">${(u.name || u.email)[0].toUpperCase()}</div>
+            <div>
+                <div class="search-name">${u.name || u.email}</div>
+            </div>
+        </div>
+    `).join("");
+}
+
+function addMember(userId, name, userEmail) {
+    if (!selectedMembers.some(m => m.id === userId)) {
+        selectedMembers.push({ id: userId, name, email: userEmail });
+        renderSelectedChips();
+    }
+}
+
+function renderSelectedChips() {
+    const box = document.getElementById("selectedChips");
+    box.innerHTML = selectedMembers.map(m => `
+        <div class="chip">
+            ${m.name}
+            <span class="chip-remove" onclick="removeMember('${m.id}')">×</span>
+        </div>
+    `).join("");
+}
+
+function removeMember(userId) {
+    selectedMembers = selectedMembers.filter(m => m.id !== userId);
+    renderSelectedChips();
+}
+
+async function saveNewMembers() {
+    if (!selectedMembers.length) {
+        closeAddMembers();
+        return;
+    }
+
+    const rows = selectedMembers.map(m => ({
+        chat_id: currentChatId,
+        user_id: m.id
+    }));
+
+    const { error } = await supabaseClient
+        .from("chat_members")
+        .insert(rows);
+
+    if (error) {
+        console.error("Add members error", error);
+        alert("Could not add members.");
+        return;
+    }
+
+    selectedMembers = [];
+    renderSelectedChips();
+    closeAddMembers();
+    alert("Members added.");
+}
+
+/* ============================================================
+   LEAVE CHAT
+   ============================================================ */
+async function leaveChat() {
+    if (!currentUser) return;
+
+    const { error } = await supabaseClient
+        .from("chat_members")
+        .delete()
+        .eq("chat_id", currentChatId)
+        .eq("user_id", currentUser.id);
+
+    if (error) {
+        console.error("Leave error", error);
+        alert("Could not leave chat.");
+        return;
+    }
+
+    goBack();
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+(async function init() {
+    if (!email || !currentChatId) {
+        alert("Missing chat context.");
+        goBack();
+        return;
+    }
+
+    await loadCurrentUser();
+    await loadChat();
+    await loadMembers();
+    await loadMessages();
+    setupRealtime();
+})();
+</script>
+
+</body>
+</html>

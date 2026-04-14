@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- SUPABASE IMPORT -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const supabase = createClient(
+  "https://dzohrinrntccbvxtpfgn.supabase.co",
+  "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+/* ROSTER: all athletes from users */
+window.loadRoster = async function () {
+    const { data, error } = await supabase
+        .from("users")
+        .select("id, name, email, role")
+        .eq("role", "athlete")
+        .order("name", { ascending: true });
+
+    if (error) {
+        console.error("loadRoster error:", error);
+        return [];
+    }
+    return data || [];
+};
+
+/* PRACTICE ATTENDANCE: for a given date */
+window.loadPracticeForDate = async function (date) {
+    const { data, error } = await supabase
+        .from("practice_attendance")
+        .select("*")
+        .eq("date", date)
+        .order("timestamp", { ascending: true });
+
+    if (error) {
+        console.error("loadPracticeForDate error:", error);
+        return {};
+    }
+
+    // latest status per athlete
+    const map = {};
+    (data || []).forEach(row => {
+        map[row.athlete] = row;
+    });
+    return map;
+};
+
+window.savePracticeStatus = async function (date, athleteId, status, name) {
+    const { error } = await supabase
+        .from("practice_attendance")
+        .insert({
+            athlete: athleteId,
+            date,
+            status
+        });
+
+    if (error) {
+        console.error("savePracticeStatus error:", error);
+        return false;
+    }
+    return true;
+};
+
+/* MEET ATTENDANCE: for a given meet */
+window.loadMeetForName = async function (meetName) {
+    const { data, error } = await supabase
+        .from("meet_attendance")
+        .select("*")
+        .eq("meet", meetName)
+        .order("timestamp", { ascending: true });
+
+    if (error) {
+        console.error("loadMeetForName error:", error);
+        return {};
+    }
+
+    const map = {};
+    (data || []).forEach(row => {
+        map[row.athlete] = row;
+    });
+    return map;
+};
+
+window.saveMeetStatus = async function (meetName, athleteId, status, name) {
+    const { error } = await supabase
+        .from("meet_attendance")
+        .insert({
+            athlete: athleteId,
+            meet: meetName,
+            status
+        });
+
+    if (error) {
+        console.error("saveMeetStatus error:", error);
+        return false;
+    }
+    return true;
+};
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8">
+<title>Attendance — TrackOne OS (Coach)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root {
+    --bg:#050509; --bg-elevated:#0b0b10; --bg-elevated-soft:#111119;
+    --accent:#ff1a1a; --accent-soft:#ff1a1a22; --accent-strong:#ff1a1acc;
+    --text-main:#fff; --text-subtle:#a0a0b5;
+    --border-subtle:#20202a; --border-strong:#ff1a1a55;
+    --shadow-soft:0 0 18px rgba(0,0,0,0.6);
+    --shadow-strong:0 0 32px rgba(0,0,0,0.9);
+    --radius-lg:18px; --radius-md:12px; --radius-sm:8px;
+    --nav-height:64px; --header-height:82px;
+    --transition-fast:0.16s ease-out; --transition-med:0.22s ease-out;
+    --font-main:system-ui,-apple-system,BlinkMacSystemFont,"Inter",sans-serif;
+}
+[data-theme="light"] {
+    --bg:#f5f5f9; --bg-elevated:#fff; --bg-elevated-soft:#f0f0f7;
+    --accent:#e02020; --accent-soft:#e0202018; --accent-strong:#e02020dd;
+    --text-main:#050509; --text-subtle:#55556a;
+    --border-subtle:#d0d0e0; --border-strong:#e0202066;
+    --shadow-soft:0 0 14px rgba(0,0,0,0.08);
+    --shadow-strong:0 0 26px rgba(0,0,0,0.16);
+}
+
+* { box-sizing:border-box; }
+html,body { margin:0; padding:0; background:var(--bg); color:var(--text-main); font-family:var(--font-main); }
+body { min-height:100vh; display:flex; flex-direction:column; }
+
+/* HEADER */
+.to-header {
+    height:var(--header-height); padding:14px 18px;
+    display:flex; align-items:center; gap:14px;
+    border-bottom:1px solid var(--border-subtle);
+    background:linear-gradient(90deg,#050509,#08080f);
+    position:sticky; top:0; z-index:20;
+}
+.to-header-title { font-size:20px; font-weight:800; text-transform:uppercase; }
+.to-header-title span { color:var(--accent); }
+
+/* TABS */
+.tabs { display:flex; margin-top:12px; border-bottom:1px solid var(--border-subtle); }
+.tab {
+    flex:1; text-align:center; padding:12px; cursor:pointer;
+    font-size:14px; color:var(--text-subtle);
+}
+.tab-active { color:var(--accent); font-weight:700; border-bottom:2px solid var(--accent); }
+
+/* PAGE */
+.to-page { flex:1; padding:16px 16px 90px; max-width:960px; margin:0 auto; }
+
+/* INPUTS */
+.to-input, .to-select {
+    width:100%; padding:12px 14px; border-radius:12px;
+    border:1px solid var(--border-subtle); background:var(--bg-elevated-soft);
+    color:var(--text-main); font-size:15px;
+}
+.to-input:focus, .to-select:focus { border-color:var(--accent); }
+
+/* ATHLETE CARDS */
+.athlete-card {
+    padding:14px; border-radius:14px; background:var(--bg-elevated);
+    border:1px solid var(--border-subtle); margin-bottom:10px;
+    display:flex; justify-content:space-between; align-items:center;
+}
+.athlete-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+
+.athlete-name { font-size:15px; font-weight:600; }
+
+.status-btns { display:flex; gap:8px; flex-wrap:wrap; }
+.btn-status {
+    padding:6px 12px; border-radius:10px; font-size:13px; cursor:pointer;
+    border:1px solid var(--border-subtle); background:var(--bg-elevated-soft);
+}
+.btn-status.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+/* BOTTOM NAV */
+.to-bottom-nav {
+    height:var(--nav-height); border-top:1px solid var(--border-subtle);
+    background:#050509f0; backdrop-filter:blur(16px);
+    display:flex; position:sticky; bottom:0;
+}
+.to-nav-item {
+    flex:1; text-align:center; font-size:11px; color:var(--text-subtle);
+    display:flex; flex-direction:column; justify-content:center; cursor:pointer;
+}
+.to-nav-item-active { color:var(--accent); font-weight:600; }
+
+.label { font-size:13px; color:var(--text-subtle); margin-top:12px; margin-bottom:6px; }
+.to-list-empty { text-align:center; color:var(--text-subtle); margin-top:20px; }
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="to-header">
+    <div class="to-header-title">Coach <span>Attendance</span></div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+    <div class="tab tab-active" id="tabPractice" onclick="switchTab('practice')">Practice</div>
+    <div class="tab" id="tabMeet" onclick="switchTab('meet')">Meet</div>
+</div>
+
+<!-- PAGE -->
+<div class="to-page">
+
+    <!-- PRACTICE TAB -->
+    <div id="practiceSection">
+
+        <div class="label">Date</div>
+        <input id="practiceDate" type="date" class="to-input" onchange="loadPractice()">
+
+        <div class="label">Search Athletes</div>
+        <input id="practiceSearch" class="to-input" placeholder="Search..." oninput="renderPractice()">
+
+        <div id="practiceList"></div>
+    </div>
+
+    <!-- MEET TAB -->
+    <div id="meetSection" style="display:none;">
+
+        <div class="label">Meet</div>
+        <select id="meetSelect" class="to-select" onchange="loadMeet()"></select>
+
+        <div class="label">Search Athletes</div>
+        <input id="meetSearch" class="to-input" placeholder="Search..." oninput="renderMeet()">
+
+        <div id="meetList"></div>
+    </div>
+
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="to-bottom-nav">
+    <div class="to-nav-item" onclick="toGo('coach-home')">🏠 Home</div>
+    <div class="to-nav-item" onclick="toGo('roster')">👥 Roster</div>
+    <div class="to-nav-item to-nav-item-active">📋 Attendance</div>
+    <div class="to-nav-item" onclick="toGo('settings')">⚙️ Settings</div>
+</div>
+
+<script>
+/* ROLE GATE */
+if (localStorage.getItem("trackone-role") !== "coach") {
+    window.location.href = "../index.html";
+}
+
+/* NAV */
+function toGo(page) { window.location.href = page + ".html"; }
+
+/* GLOBALS */
+let roster = [];
+let practiceData = {}; // key: athleteId -> row
+let meetData = {};     // key: athleteId -> row
+
+/* LOAD ROSTER (Supabase) */
+async function initRoster() {
+    roster = await window.loadRoster();
+    renderPractice();
+    renderMeet();
+}
+
+/* TAB SWITCHING */
+function switchTab(tab) {
+    document.getElementById("tabPractice").classList.remove("tab-active");
+    document.getElementById("tabMeet").classList.remove("tab-active");
+
+    if (tab === "practice") {
+        document.getElementById("practiceSection").style.display = "block";
+        document.getElementById("meetSection").style.display = "none";
+        document.getElementById("tabPractice").classList.add("tab-active");
+    } else {
+        document.getElementById("practiceSection").style.display = "none";
+        document.getElementById("meetSection").style.display = "block";
+        document.getElementById("tabMeet").classList.add("tab-active");
+    }
+}
+
+/* PRACTICE ATTENDANCE */
+async function loadPractice() {
+    const date = document.getElementById("practiceDate").value;
+    if (!date) return;
+
+    practiceData = await window.loadPracticeForDate(date);
+    renderPractice();
+}
+
+function renderPractice() {
+    const date = document.getElementById("practiceDate").value;
+    const q = document.getElementById("practiceSearch").value.toLowerCase();
+    const box = document.getElementById("practiceList");
+
+    if (!date) {
+        box.innerHTML = `<div class="to-list-empty">Select a date</div>`;
+        return;
+    }
+
+    let list = roster.filter(a => a.name.toLowerCase().includes(q));
+
+    if (!list.length) {
+        box.innerHTML = `<div class="to-list-empty">No athletes found</div>`;
+        return;
+    }
+
+    box.innerHTML = list.map(a => {
+        const entry = practiceData[a.id];
+        const status = entry ? entry.status : "";
+
+        return `
+            <div class="athlete-card">
+                <div class="athlete-name">${a.name}</div>
+                <div class="status-btns">
+                    ${renderStatusButtons("practice", date, a, status)}
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+/* STATUS BUTTONS */
+function renderStatusButtons(type, key, athlete, status) {
+    const statuses = ["Present", "Absent", "Sick", "Injury", "Excused", "Late"];
+
+    return statuses.map(s => `
+        <div class="btn-status ${status===s?'active':''}"
+            onclick="mark('${type}','${key}','${athlete.id}','${athlete.name}','${s}')">
+            ${s}
+        </div>
+    `).join("");
+}
+
+/* MEET ATTENDANCE */
+const meets = [
+    "Mustang Classic",
+    "Mt. Mercy No Mercy Showdown",
+    "Clear Creek Amana Invitational",
+    "Cedar Rapids Boys Invitational",
+    "Cedar Rapids Boys Invitational (JV)",
+    "Linn-Mar 9/10 Boys Track Meet",
+    "Prairie Co-Ed Meet",
+    "Forwald/Coleman Relays",
+    "Clark Weaver Track - Linn-Mar Invite",
+    "Saber Co-Ed",
+    "CRANDIC 9/10 & JV Boys Track Meet",
+    "CCA Jane Astor Relays",
+    "Hempstead Invitational",
+    "CRANDIC 9/10 & JV Girls Track Meet"
+];
+
+function loadMeetDropdown() {
+    const select = document.getElementById("meetSelect");
+    select.innerHTML = `<option value="">Select Meet</option>` +
+        meets.map(m => `<option>${m}</option>`).join("");
+}
+
+async function loadMeet() {
+    const meet = document.getElementById("meetSelect").value;
+    if (!meet) return;
+
+    meetData = await window.loadMeetForName(meet);
+    renderMeet();
+}
+
+function renderMeet() {
+    const meet = document.getElementById("meetSelect").value;
+    const q = document.getElementById("meetSearch").value.toLowerCase();
+    const box = document.getElementById("meetList");
+
+    if (!meet) {
+        box.innerHTML = `<div class="to-list-empty">Select a meet</div>`;
+        return;
+    }
+
+    let list = roster.filter(a => a.name.toLowerCase().includes(q));
+
+    if (!list.length) {
+        box.innerHTML = `<div class="to-list-empty">No athletes found</div>`;
+        return;
+    }
+
+    box.innerHTML = list.map(a => {
+        const entry = meetData[a.id];
+        const status = entry ? entry.status : "";
+
+        return `
+            <div class="athlete-card">
+                <div class="athlete-name">${a.name}</div>
+                <div class="status-btns">
+                    ${renderStatusButtons("meet", meet, a, status)}
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+/* MARK ATTENDANCE */
+async function mark(type, key, athleteId, name, status) {
+    if (type === "practice") {
+        const ok = await window.savePracticeStatus(key, athleteId, status, name);
+        if (!ok) return;
+        practiceData = await window.loadPracticeForDate(key);
+        renderPractice();
+    } else {
+        const ok = await window.saveMeetStatus(key, athleteId, status, name);
+        if (!ok) return;
+        meetData = await window.loadMeetForName(key);
+        renderMeet();
+    }
+}
+
+/* INIT */
+(async function init() {
+    const today = new Date().toISOString().split("T")[0];
+    document.getElementById("practiceDate").value = today;
+
+    loadMeetDropdown();
+    await initRoster();
+    await loadPractice();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+
+<meta charset="UTF-8">
+<title>TrackOne Boot</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+    background:#000;
+    overflow:hidden;
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;
+}
+
+/* ROOT */
+.boot-root{
+    position:fixed;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:radial-gradient(circle at 50% 20%, #1a1a1a 0%, #050505 60%, #000 100%);
+    animation:stadiumPulse 2.2s ease-in-out infinite alternate,
+               camBob 3.4s ease-in-out infinite;
+}
+
+/* SUBTLE CAMERA BOB */
+@keyframes camBob{
+    0%{transform:translateY(0);}
+    50%{transform:translateY(-6px);}
+    100%{transform:translateY(0);}
+}
+
+/* TRACK GLOW */
+.boot-root::before{
+    content:"";
+    position:absolute;
+    bottom:-20%;
+    left:50%;
+    transform:translateX(-50%);
+    width:160%;
+    height:60%;
+    background:radial-gradient(circle at 50% 0%, rgba(255,0,0,0.45), transparent 70%);
+    filter:blur(40px);
+    opacity:0.6;
+    animation:trackGlow 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes trackGlow{
+    0%{opacity:0.3;}
+    100%{opacity:0.7;}
+}
+
+@keyframes stadiumPulse{
+    0%{background:radial-gradient(circle at 50% 20%, #1a1a1a 0%, #050505 60%, #000 100%);}
+    100%{background:radial-gradient(circle at 50% 20%, #222 0%, #080808 60%, #000 100%);}
+}
+
+/* LOGO */
+.logo-wrap{
+    text-align:left;
+    opacity:0;
+    transform:translateY(40px) scale(0.9);
+    animation:logoIn 1s cubic-bezier(.16,.84,.44,1) forwards 0.6s;
+}
+
+.logo-main{
+    display:flex;
+    gap:12px;
+    font-size:clamp(36px,7vw,64px);
+    font-weight:800;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+}
+
+.logo-track{color:#fff;}
+.logo-one{color:#ff1a1a;}
+
+.logo-sub{
+    margin-top:10px;
+    font-size:12px;
+    letter-spacing:0.28em;
+    color:#aaa;
+}
+
+@keyframes logoIn{
+    0%{opacity:0;transform:translateY(40px) scale(0.9);filter:blur(6px);}
+    60%{opacity:1;transform:translateY(-6px) scale(1.03);filter:blur(1px);}
+    100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0);}
+}
+
+/* FLASH */
+.flash{
+    position:fixed;
+    inset:0;
+    background:#fff;
+    opacity:0;
+    pointer-events:none;
+    animation:flashPop 0.35s ease-out 0.4s;
+}
+
+@keyframes flashPop{
+    0%{opacity:0;}
+    10%{opacity:1;}
+    100%{opacity:0;}
+}
+</style>
+</head>
+
+<body>
+
+<div class="boot-root">
+    <div class="logo-wrap">
+        <div class="logo-main">
+            <span class="logo-track">TRACK</span>
+            <span class="logo-one">ONE</span>
+        </div>
+        <div class="logo-sub">ATHLETE OPERATING SYSTEM</div>
+    </div>
+</div>
+
+<div class="flash"></div>
+
+<script>
+// Redirect to HOME SCREEN after animation
+setTimeout(() => {
+    window.location.href = "index.html";
+}, 2600);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+<!-- SUPABASE LOGIN LOGIC -->
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+// Initialize Supabase
+const supabase = createClient(
+    "https://dzohrinrntccbvxtpfgn.supabase.co",
+    "sb_publishable_NI5IcAmocvuIu6YeSxn0KQ_vxN3nmOU"
+);
+
+// Hardcoded admin override
+const ADMIN_EMAIL = "Dariasm14dariasm1@gmail.com";
+const ADMIN_PASS = "BuresAdmin";
+
+// Login handler
+async function login() {
+    const email = document.getElementById("email").value.trim();
+    const pass = document.getElementById("password").value.trim();
+
+    if (!email || !pass) {
+        alert("Please fill out all fields.");
+        return;
+    }
+
+    // Admin override login
+    if (email === ADMIN_EMAIL && pass === ADMIN_PASS) {
+        localStorage.setItem("trackone-role", "admin");
+        localStorage.setItem("trackone-email", email);
+        localStorage.setItem("trackone-name", "Admin");
+        window.location.href = "admin/admin-home.html";
+        return;
+    }
+
+    // Supabase Auth login
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: email,
+        password: pass
+    });
+
+    if (authError) {
+        alert("Incorrect email or password.");
+        return;
+    }
+
+    const userId = authData.user.id;
+
+    // Fetch user profile from Supabase "users" table
+    const { data: userData, error: userError } = await supabase
+        .from("users")
+        .select("*")
+        .eq("id", userId)
+        .single();
+
+    if (userError || !userData) {
+        alert("User profile not found.");
+        return;
+    }
+
+    routeAfterLogin(userData);
+}
+
+// Routing logic
+function routeAfterLogin(user) {
+    localStorage.setItem("trackone-role", user.role);
+    localStorage.setItem("trackone-email", user.email);
+    localStorage.setItem("trackone-name", user.name);
+
+    // NEW: send new users to onboarding
+    if (user.role === "none") {
+        window.location.href = "ai-onboarding.html";
+        return;
+    }
+
+    if (user.role === "pending-coach") {
+        window.location.href = "pending-approval.html";
+        return;
+    }
+
+    if (user.role === "coach") {
+        window.location.href = "coach/coach-home.html";
+        return;
+    }
+
+    if (user.role === "parent") {
+        window.location.href = "parent/parent-home.html";
+        return;
+    }
+
+    if (user.role === "athlete") {
+        const onboarded = localStorage.getItem("trackone-onboarded-" + user.email);
+        window.location.href = onboarded
+            ? "athlete/athlete-home.html"
+            : "ai-onboarding.html";
+        return;
+    }
+
+    // Fallback
+    window.location.href = "ai-onboarding.html";
+}
+
+// Wire up button after DOM is ready
+window.addEventListener("DOMContentLoaded", () => {
+    const btn = document.getElementById("loginBtn");
+    if (btn) {
+        btn.addEventListener("click", login);
+    }
+});
+</script>
+
+<link rel="manifest" href="/manifest.json">
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/service-worker.js");
+}
+</script>
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TrackOne Login</title>
+
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+
+    body {
+        background: #000;
+        color: #fff;
+        height: 100vh;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .bg {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at top, #1a1a1a, #000 70%);
+        z-index: -2;
+    }
+
+    .energy {
+        position: absolute;
+        width: 140%;
+        height: 140%;
+        top: -20%;
+        left: -20%;
+        background: repeating-linear-gradient(
+            115deg,
+            rgba(255, 26, 26, 0.08) 0px,
+            rgba(255, 26, 26, 0.08) 2px,
+            transparent 2px,
+            transparent 6px
+        );
+        animation: moveLines 6s linear infinite;
+        z-index: -1;
+        opacity: 0.4;
+    }
+
+    @keyframes moveLines {
+        from { transform: translateX(0); }
+        to { transform: translateX(-120px); }
+    }
+
+    .container {
+        max-width: 400px;
+        margin: auto;
+        margin-top: 120px;
+        text-align: center;
+        animation: fadeUp 1s ease forwards;
+        opacity: 0;
+        transform: translateY(40px);
+    }
+
+    @keyframes fadeUp {
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    h1 {
+        font-size: 42px;
+        font-weight: 800;
+        letter-spacing: -1px;
+        margin-bottom: 10px;
+    }
+
+    h1 span {
+        color: #ff1a1a;
+        text-shadow: 0 0 12px rgba(255, 26, 26, 0.6);
+    }
+
+    .tagline {
+        font-size: 14px;
+        color: #bbb;
+        margin-bottom: 30px;
+        letter-spacing: 0.1em;
+    }
+
+    input {
+        width: 100%;
+        padding: 15px;
+        margin-top: 14px;
+        border-radius: 12px;
+        border: 1px solid #222;
+        background: #0a0a0a;
+        color: white;
+        font-size: 16px;
+       transition: 0.2s;
+    }
+
+    input:focus {
+        border-color: #ff1a1a;
+        box-shadow: 0 0 12px rgba(255, 26, 26, 0.4);
+        outline: none;
+    }
+
+    .btn {
+        width: 100%;
+        padding: 15px;
+        margin-top: 22px;
+        border: none;
+        border-radius: 12px;
+        background: #ff1a1a;
+        color: white;
+        font-size: 18px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.2s;
+        box-shadow: 0 0 14px rgba(255, 26, 26, 0.4);
+    }
+
+    .btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0 20px rgba(255, 26, 26, 0.6);
+    }
+
+    .switch {
+        margin-top: 20px;
+        color: #888;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+
+    .switch:hover {
+        color: #ff1a1a;
+        text-shadow: 0 0 8px rgba(255, 26, 26, 0.6);
+    }
+</style>
+</head>
+
+<body>
+
+<div class="bg"></div>
+<div class="energy"></div>
+
+<div class="container">
+    <h1>Track<span>One</span></h1>
+    <div class="tagline">Run Faster. Train Smarter.</div>
+
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+
+    <button id="loginBtn" class="btn">Login</button>
+
+    <div class="switch" onclick="window.location.href='create-account.html'">
+        Create Account
+    </div>
+</div>
+
+</body>
+</html>
